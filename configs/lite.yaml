@@ -4,6 +4,7 @@ wandb_enabled: true
 wandb_project: "ppg-to-ecg"
 wandb_entity: null
 wandb_mode: "online"
+wandb_group: null                  # Grupa runów w W&B (runner serii ustawia ją sam)
 
 # signal
 sampling_rate: 130                  # Wspólna częstotliwość ECG i PPG (Hz)
@@ -11,7 +12,7 @@ in_channels: 1                     # Kanały wejściowe PPG
 out_channels: 1                    # Kanały wyjściowe ECG
 
 # UNet encoder/decoder depth
-num_unet_layers: 4                 # Liczba poziomów U-Net (stała w obecnym kodzie)
+num_unet_layers: 4                 # Liczba poziomów U-Net; okno musi dzielić się przez 2^N (1040 -> N <= 4)
 base_channels: 4                   # Bazowa liczba kanałów CNN
 
 # transformer bottleneck in generator
@@ -59,7 +60,7 @@ early_stopping_patience: 10        # Epoki bez poprawy przed zatrzymaniem
 # data & dataset
 data_loader: "alyx_data:load_alyx_segments" # Loader danych
 data_dir: null                     # Domyślny katalog danych
-window_seconds: 8.0                # 1040 próbek, podzielne przez 16
+window_seconds: 8.0                # 1040 próbek = 16 * 65, więc num_unet_layers <= 4
 overlap: 0.2                       # Nakładanie okien (20%)
 num_val_subjects: 2                # Stała liczba osób w walidacji (niezależna od data_fraction)
 num_test_subjects: 4               # Stała liczba osób w teście (niezależna od data_fraction)

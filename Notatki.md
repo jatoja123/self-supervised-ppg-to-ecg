@@ -1,10 +1,9 @@
 ﻿## TODO
-- Ja: przygotować do puszczenia wielu eksperymentów na raz: przechodzenie po wielu konfiguracjach, lista słowników
-- Ja: analiza wyników
-- Zaimplementować dodatkowe metryki walidacyjne: 4 wybrane przez kubę
+- Zaimplementować dodatkowe metryki walidacyjne - 4 [Kuba]
 - Zmienić rodzaj upsamplowania PPG? zgodnie z ich publikacją
 - Stały zbiór testowy: z tego co zostało bierzemy jakiś % do treningu
-- Badamy: Głębokość encodera, mniejsza ilość danych (badanie ablacyjne)
+- Dodać zmianę głębokości encodera
+- Dodać uruchamianie wielu eksperymentów (wygodniej), z różnym data_fraction
 
 ### Pomysły co dalej
 - spróbować dodać inne dane
@@ -63,3 +62,10 @@ MAE HR - poprawność fizjologiczna
 * Self Supervised Learning - nauka cech EKG
 * Transfer learning + freezing (zamrożenie warstw) - Po etapie SSL
 * Strata wasserstain - różnica między oceną real a fake. Ciekawe, że sama wartość nie ma znaczenia, tylko różnica między dwoma.
+## Serie eksperymentów
+* Pojedynczy run z nadpisaniem: `python code/train.py --config lite.yaml --set data_fraction=0.25 --set num_unet_layers=3`
+* Seria z pliku: `python code/run_experiments.py configs/experiments/data_fraction.yaml` (najpierw `--dry-run`)
+  * `grid` = iloczyn kartezjański wartości, `fixed` = wspólne nadpisania, `group` = grupa w W&B
+  * Wszystkie configi są sprawdzane przed startem; podsumowanie w `results/series_<grupa>_<czas>.json`
+* `num_unet_layers`: każdy poziom U-Net dzieli długość przez 2, więc okno musi dzielić się przez 2^N.
+  Przy 8 s i 130 Hz (1040 = 16 * 65) dozwolone N = 1..4. Kanały: base * 2^(i-1), max base * 8.

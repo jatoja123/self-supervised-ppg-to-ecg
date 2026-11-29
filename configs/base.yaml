@@ -5,7 +5,7 @@ in_channels: 1                     # Liczba kanałów wejściowych (PPG)
 out_channels: 1                    # Liczba kanałów wyjściowych (ECG)
 
 # UNet encoder/decoder depth
-num_unet_layers: 4                 # Liczba poziomów U-Net (obecnie ustalona w kodzie)
+num_unet_layers: 4                 # Liczba poziomów U-Net; okno musi dzielić się przez 2^N (1040 -> N <= 4)
 base_channels: 8                   # Bazowa liczba kanałów konwolucyjnych U-Net
 
 # transformer bottleneck in generator

@@ -39,7 +39,7 @@ import random
 import argparse
 import re
 from datetime import datetime
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from importlib import import_module
 from pathlib import Path
 from dataclasses import dataclass
@@ -85,6 +85,7 @@ class ModelConfig:
     wandb_project: str = "ppg-to-ecg"
     wandb_entity: Optional[str] = None  # Team/account; None = default account
     wandb_mode: str = "online"        # "online", "offline" or "disabled"
+    wandb_group: Optional[str] = None  # Groups runs of one experiment series in W&B
 
     # signal
     sampling_rate: int = 130
@@ -162,10 +163,15 @@ class ModelConfig:
             raise ValueError("wandb_mode must be 'online', 'offline' or 'disabled'")
         if not isinstance(self.data_fraction, (int, float)) or not math.isfinite(self.data_fraction) or not 0 < self.data_fraction <= 1:
             raise ValueError("data_fraction must be in (0, 1], e.g. 0.25")
-        for name in ("num_val_subjects", "num_test_subjects"):
+        for name in ("num_val_subjects", "num_test_subjects", "num_unet_layers"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(f"{name} must be an integer >= 1")
+        # Fail before data loading if the window cannot pass through the U-Net.
+        # Uses the loaders' window formula: round(window_seconds * sampling_rate).
+        # max_tokens is checked in main() on the real window length only.
+        window_size = int(round(self.window_seconds * self.sampling_rate))
+        check_unet_window(window_size, self.num_unet_layers)
         # Konwersja list z YAML-a na tuple
         if isinstance(self.disc_conv_channels, list):
             self.disc_conv_channels = tuple(self.disc_conv_channels)
@@ -185,9 +191,16 @@ class ModelConfig:
             self.device = "cpu"
 
     @classmethod
-    def read_file(cls, filename: str = "base.yaml", config_dir: str = "configs") -> "ModelConfig":
-        """Wczytuje plik konfiguracyjny YAML z podanego katalogu (domyślnie 'configs/')."""
-        file_path = Path(config_dir) / filename
+    def read_file(cls, filename: str = "base.yaml", config_dir: str = "configs",
+                  overrides: Optional[Dict[str, object]] = None) -> "ModelConfig":
+        """Wczytuje plik YAML (ścieżka lub nazwa w 'configs/') i nakłada overrides.
+
+        Overrides są nakładane PRZED walidacją w __post_init__, więc złe
+        wartości z linii poleceń kończą się tym samym błędem co w YAML-u.
+        """
+        file_path = Path(filename)
+        if not file_path.is_file():
+            file_path = Path(config_dir) / filename
 
         if not file_path.exists():
             raise FileNotFoundError(f"Nie znaleziono pliku konfiguracji: {file_path.resolve()}")
@@ -195,7 +208,42 @@ class ModelConfig:
         with open(file_path, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
 
+        known = {f.name for f in fields(cls)}
+        unknown = sorted(set(data) - known)
+        if unknown:
+            raise ValueError(f"Nieznane klucze w {file_path}: {unknown}")
+        if overrides:
+            unknown = sorted(set(overrides) - known)
+            if unknown:
+                raise ValueError(f"Nieznane klucze w --set: {unknown}")
+            data.update(overrides)
+
         return cls(**data)
+
+
+def check_unet_window(window_size: int, num_unet_layers: int,
+                      max_tokens: Optional[int] = None) -> None:
+    """Each U-Net level halves the length, so the window must divide by 2^N."""
+    factor = 2 ** num_unet_layers
+    if window_size % factor:
+        allowed = [n for n in range(1, 13) if window_size % 2 ** n == 0]
+        raise ValueError(
+            f"Window of {window_size} samples is not divisible by 2^{num_unet_layers}={factor} "
+            f"(num_unet_layers={num_unet_layers}). Allowed num_unet_layers for this window: "
+            f"{allowed or 'none'}; otherwise change window_seconds.")
+    if max_tokens is not None and window_size // factor > max_tokens:
+        raise ValueError(
+            f"Generator bottleneck has {window_size // factor} tokens, "
+            f"more than max_tokens={max_tokens}")
+
+
+def parse_override(item: str) -> Tuple[str, object]:
+    """Parse 'key=value'; the value is read as YAML (0.25, [8, 16], null, true)."""
+    key, sep, raw = item.partition("=")
+    key = key.strip()
+    if not sep or not key:
+        raise argparse.ArgumentTypeError(f"Oczekiwano KLUCZ=WARTOŚĆ, otrzymano: {item!r}")
+    return key, yaml.safe_load(raw)
 
 
 CFG = ModelConfig()
@@ -221,10 +269,11 @@ def _run_slug(value: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]+", "_", value).strip("_-").lower() or "model"
 
 
-def create_run_directory(cfg: ModelConfig, config_file: str) -> Path:
-    """Create results/<model>_<config>_<timestamp>/ """
+def create_run_directory(cfg: ModelConfig, config_file: str, run_tag: Optional[str] = None) -> Path:
+    """Create results/<model>_<config>[_<tag>]_<timestamp>/ """
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    run_stem = f"{_run_slug(cfg.model_name)}_{_run_slug(Path(config_file).stem)}_{timestamp}"
+    tag = f"_{_run_slug(run_tag)}" if run_tag else ""
+    run_stem = f"{_run_slug(cfg.model_name)}_{_run_slug(Path(config_file).stem)}{tag}_{timestamp}"
     results_root = Path("results")
     results_root.mkdir(parents=True, exist_ok=True)
     run_dir = results_root / run_stem
@@ -265,6 +314,7 @@ def create_wandb_run(cfg: ModelConfig, run_dir: Path):
         name=run_dir.name,
         dir=str(run_dir),
         mode=cfg.wandb_mode,
+        group=cfg.wandb_group,
         config=run_config,
         tags=["PPG-to-ECG", "WGAN-GP"],
     )
@@ -516,6 +566,11 @@ class GeneratorTransformerBottleneck(nn.Module):
         return x
 
 
+def unet_level_channels(base: int, depth: int) -> List[int]:
+    """Encoder channels per U-Net level: base * 2^(i-1), capped at base * 8."""
+    return [base * 2 ** min(level, 3) for level in range(depth)]
+
+
 class PPGtoECGGenerator(nn.Module):
     """
     UNet-inspired 1D CNN encoder-decoder with Transformer.
@@ -524,20 +579,30 @@ class PPGtoECGGenerator(nn.Module):
     def __init__(self, cfg: ModelConfig):
         super().__init__()
         base = cfg.base_channels
+        depth = cfg.num_unet_layers
+        self.depth = depth
 
-        # Encoder: 4 layers
-        self.enc1 = DownsampleBlock1D(cfg.in_channels, base)          # 1 -> 8
-        self.enc2 = DownsampleBlock1D(base, base * 2)                 # 8 -> 16
-        self.enc3 = DownsampleBlock1D(base * 2, base * 4)             # 16 -> 32
-        self.enc4 = DownsampleBlock1D(base * 4, base * 8)             # 32 -> 64
+        # Channels of encoder level i (1-based): base * 2^(i-1), capped at base * 8.
+        # With depth=4 this is exactly the original 8 -> 16 -> 32 -> 64 (for base=8).
+        channels = unet_level_channels(base, depth)
 
-        self.bottleneck_conv = ConvBlock1D(base * 8, base * 8)
+        # Encoder. Modules are named enc1..encN (not a ModuleList) so state_dict
+        # keys stay identical to the original fixed 4-level model and old
+        # checkpoints keep loading. Creation order is also unchanged, so a
+        # given seed yields the same initial weights as before.
+        in_ch = cfg.in_channels
+        for level, out_ch in enumerate(channels, start=1):
+            self.add_module(f"enc{level}", DownsampleBlock1D(in_ch, out_ch))
+            in_ch = out_ch
+
+        bottleneck_ch = channels[-1]
+        self.bottleneck_conv = ConvBlock1D(bottleneck_ch, bottleneck_ch)
 
         # Transformer branch after CNN encoder
         # channels expanded from 8 to 16 after encoder feature map;
         # here we apply transformer with projection to transformer_dim.
         self.transformer_bottleneck = GeneratorTransformerBottleneck(
-            in_channels=base * 8,
+            in_channels=bottleneck_ch,
             transformer_dim=cfg.gen_transformer_dim,
             depth=cfg.gen_transformer_layers,
             heads=cfg.gen_transformer_heads,
@@ -546,11 +611,13 @@ class PPGtoECGGenerator(nn.Module):
             max_tokens=cfg.max_tokens,
         )
 
-        # Decoder: 4 layers with skip connections
-        self.dec4 = UpsampleBlock1D(base * 8, base * 8, base * 4)
-        self.dec3 = UpsampleBlock1D(base * 4, base * 4, base * 2)
-        self.dec2 = UpsampleBlock1D(base * 2, base * 2, base)
-        self.dec1 = UpsampleBlock1D(base, base, base)
+        # Decoder with skip connections, built deepest-first (decN .. dec1).
+        # dec_i: input and skip have channels[i-1], output has the channels of
+        # the next shallower level (base for dec1).
+        for level in range(depth, 0, -1):
+            ch = channels[level - 1]
+            out_ch = channels[level - 2] if level > 1 else base
+            self.add_module(f"dec{level}", UpsampleBlock1D(ch, ch, out_ch))
 
         self.final = nn.Sequential(
             nn.Conv1d(base, cfg.out_channels, kernel_size=7, padding=3),
@@ -558,20 +625,25 @@ class PPGtoECGGenerator(nn.Module):
         )
 
     def forward(self, ppg: torch.Tensor):
-        # ppg: (B, 1, T)
+        # ppg: (B, 1, T); T must be divisible by 2^depth, otherwise the
+        # decoder output would be shorter than the input.
+        factor = 2 ** self.depth
+        if ppg.size(-1) % factor:
+            raise ValueError(
+                f"Input length {ppg.size(-1)} is not divisible by 2^{self.depth}={factor} "
+                f"(num_unet_layers={self.depth})")
 
-        s1, x = self.enc1(ppg)
-        s2, x = self.enc2(x)
-        s3, x = self.enc3(x)
-        s4, x = self.enc4(x)
+        skips = []
+        x = ppg
+        for level in range(1, self.depth + 1):
+            skip, x = getattr(self, f"enc{level}")(x)
+            skips.append(skip)
 
         x = self.bottleneck_conv(x)
         x = self.transformer_bottleneck(x)
 
-        x = self.dec4(x, s4)
-        x = self.dec3(x, s3)
-        x = self.dec2(x, s2)
-        x = self.dec1(x, s1)
+        for level in range(self.depth, 0, -1):
+            x = getattr(self, f"dec{level}")(x, skips[level - 1])
 
         ecg_hat = self.final(x)
         return ecg_hat
@@ -1422,9 +1494,27 @@ class TransformationRecognitionDataset(Dataset):
         return torch.from_numpy(transformed.copy()).unsqueeze(0), torch.tensor(label, dtype=torch.long)
 
 CONFIG = "lite.yaml"
-def main():
-    cfg = ModelConfig.read_file(CONFIG)
-    print("Read config", CONFIG, "with seed", cfg.seed)
+
+
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Train the PPG-to-ECG GAN.")
+    parser.add_argument("--config", default=CONFIG,
+                        help="YAML path or file name inside configs/ (default: %(default)s)")
+    parser.add_argument("--set", dest="overrides", action="append", default=[],
+                        type=parse_override, metavar="KEY=VALUE",
+                        help="Override a config field, e.g. --set data_fraction=0.25 (repeatable)")
+    parser.add_argument("--run-tag", default=None,
+                        help="Suffix added to the results/ directory and W&B run name")
+    return parser.parse_args(argv)
+
+
+def main(argv: Optional[List[str]] = None):
+    args = parse_args(argv)
+    overrides = dict(args.overrides)
+    cfg = ModelConfig.read_file(args.config, overrides=overrides)
+    print("Read config", args.config, "with seed", cfg.seed)
+    if overrides:
+        print("Overrides:", ", ".join(f"{k}={v!r}" for k, v in overrides.items()))
     set_seed(cfg.seed)
     try:
         print("Loading data")
@@ -1435,8 +1525,10 @@ def main():
             data_fraction=cfg.data_fraction, seed=cfg.seed,
             held_out_subject=cfg.held_out_subject)
         window_size = ppg_segments.shape[1]
-        if window_size + 1 > cfg.disc_max_tokens or window_size // 16 > cfg.max_tokens:
-            raise ValueError("Window exceeds model positional embedding capacity")
+        if window_size + 1 > cfg.disc_max_tokens:
+            raise ValueError("Window exceeds discriminator positional embedding capacity")
+        # Re-check on the real window length (a custom loader may differ).
+        check_unet_window(window_size, cfg.num_unet_layers, cfg.max_tokens)
         final_train_idx, val_idx, test_idx = split_indices(subject_ids, split)
     except (FileNotFoundError, ValueError, KeyError, ImportError, AttributeError, TypeError) as exc:
         raise RuntimeError(f"Data loading or splitting failed: {exc}") from exc
@@ -1453,7 +1545,7 @@ def main():
     val_loader = DataLoader(val_dataset, batch_size=cfg.batch_size, shuffle=False)
     test_loader = DataLoader(test_dataset, batch_size=cfg.batch_size, shuffle=False)
 
-    run_dir = create_run_directory(cfg, CONFIG)
+    run_dir = create_run_directory(cfg, args.config, args.run_tag)
     wandb_run = None
     run_failed = True
     try:

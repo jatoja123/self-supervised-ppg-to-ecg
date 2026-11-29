@@ -17,3 +17,8 @@ config: {'model_name': 'ppg_to_ecg_gan', 'wandb_enabled': True, 'wandb_project':
 2026-11-26 08:57:53,603 INFO    MainThread:15632 [wandb_run.py:_redirect():2447] Wrapping output streams.
 2026-11-26 08:57:53,603 INFO    MainThread:15632 [wandb_run.py:_redirect():2470] Redirects installed.
 2026-11-26 08:57:53,628 INFO    MainThread:15632 [wandb_init.py:init():1015] run started, returning control to user process
+2026-11-26 09:05:42,075 INFO    MainThread:15632 [wandb_run.py:_finish():2300] finishing run hyopplo-hoplo-lab/ppg-to-ecg/ovcbt20l
+2026-11-26 09:05:42,076 INFO    MainThread:15632 [wandb_run.py:_atexit_cleanup():2495] got exitcode: 0
+2026-11-26 09:05:42,077 INFO    MainThread:15632 [wandb_run.py:_restore():2477] restore
+2026-11-26 09:05:42,077 INFO    MainThread:15632 [wandb_run.py:_restore():2483] restore done
+2026-11-26 09:05:44,376 INFO    MainThread:15632 [wandb_run.py:_footer_sync_info():3908] logging synced files

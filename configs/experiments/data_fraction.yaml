@@ -1,0 +1,6 @@
+base_config: base.yaml
+group: data_fraction_base
+
+fixed: {}
+grid:
+  data_fraction: [0.1, 0.25, 0.5, 0.75, 1.0]

@@ -2,3 +2,28 @@ W&B logging: online | project=ppg-to-ecg | run=ppg_to_ecg_gan_lite_2026-11-26_08
 W&B dashboard: https://forge.coreweave.com/wandb/hyopplo-hoplo-lab/ppg-to-ecg/runs/ovcbt20l
 = Build GAN model
 == Epoch 1/10
+[GAN] Epoch 001 | D Loss: -0.2476 | G Loss: 0.5784 | Val L1: 0.5074 | Val RMSE: 0.5986 | Val Pearson: -0.0015
+== Epoch 2/10
+[GAN] Epoch 002 | D Loss: -1.4015 | G Loss: 1.4147 | Val L1: 0.5170 | Val RMSE: 0.6140 | Val Pearson: 0.0004
+== Epoch 3/10
+[GAN] Epoch 003 | D Loss: -0.7499 | G Loss: 0.6960 | Val L1: 0.4979 | Val RMSE: 0.6003 | Val Pearson: -0.0012
+== Epoch 4/10
+[GAN] Epoch 004 | D Loss: -1.0603 | G Loss: 0.7417 | Val L1: 0.5177 | Val RMSE: 0.6106 | Val Pearson: 0.0038
+== Epoch 5/10
+[GAN] Epoch 005 | D Loss: -1.0222 | G Loss: 0.8620 | Val L1: 0.4690 | Val RMSE: 0.5619 | Val Pearson: 0.0010
+== Epoch 6/10
+[GAN] Epoch 006 | D Loss: -0.9187 | G Loss: 0.6836 | Val L1: 0.5300 | Val RMSE: 0.6034 | Val Pearson: 0.0053
+== Epoch 7/10
+[GAN] Epoch 007 | D Loss: -0.7757 | G Loss: 0.6823 | Val L1: 0.5339 | Val RMSE: 0.6140 | Val Pearson: 0.0038
+== Epoch 8/10
+[GAN] Epoch 008 | D Loss: -0.7287 | G Loss: 0.6382 | Val L1: 0.4432 | Val RMSE: 0.5242 | Val Pearson: 0.0029
+== Epoch 9/10
+[GAN] Epoch 009 | D Loss: -0.7218 | G Loss: 0.6507 | Val L1: 0.4927 | Val RMSE: 0.5791 | Val Pearson: 0.0016
+== Epoch 10/10
+[GAN] Epoch 010 | D Loss: -0.6429 | G Loss: 0.7294 | Val L1: 0.5002 | Val RMSE: 0.5696 | Val Pearson: 0.0014
+Best GAN checkpoint: C:\Users\fikul\Documents\PWR\Emognition\self-supervised-ppg-to-ecg\results\ppg_to_ecg_gan_lite_2026-11-26_08-57-48\best_model.pt (epoch 8)
+[TEST] l1: 0.4717 | rmse: 0.5871 | pearson: 0.0005
+Sample PPG shape: torch.Size([4, 1, 1040])
+Generated ECG shape: torch.Size([4, 1, 1040])
+Training complete.
+This run: results\ppg_to_ecg_gan_lite_2026-11-26_08-57-48

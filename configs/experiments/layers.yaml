@@ -1,0 +1,8 @@
+base_config: base.yaml
+group: layers_base
+
+fixed:
+  window_seconds: 16.0
+  disc_max_tokens: 2081
+grid:
+  num_unet_layers: [2, 3, 4, 5]
