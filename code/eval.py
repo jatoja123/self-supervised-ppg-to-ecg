@@ -242,6 +242,32 @@ def mae_hr(hr_gt: np.ndarray, hr_est: np.ndarray) -> float:
 
 
 # ============================================================
+# HRV (RMSSD) and distribution (KL) metrics
+# ============================================================
+
+def rmssd_ms(ecg: np.ndarray, fs: float) -> float:
+    """RMSSD [ms] from R-peaks: sqrt(mean(diff(RR)^2)). NaN if < 4 peaks."""
+    peaks = detect_r_peaks_ecg(ecg, fs)
+    if len(peaks) < 4:
+        return np.nan
+    rr_ms = np.diff(peaks) / fs * 1000.0
+    return float(np.sqrt(np.mean(np.diff(rr_ms) ** 2)))
+
+
+def kl_divergence(p_values: np.ndarray, q_values: np.ndarray, bins: int = 50, alpha: float = 0.5) -> float:
+    """
+    KL(P || Q) in nats between amplitude histograms on fixed bins in [-1, 1]
+    (windows are min-max normalized to [-1, 1]). Additive smoothing `alpha`
+    keeps the result finite when Q has empty bins.
+    """
+    edges = np.linspace(-1.0, 1.0, bins + 1)
+    p = np.histogram(np.clip(p_values, -1, 1), edges)[0] + alpha
+    q = np.histogram(np.clip(q_values, -1, 1), edges)[0] + alpha
+    p, q = p / p.sum(), q / q.sum()
+    return float(np.sum(p * np.log(p / q)))
+
+
+# ============================================================
 # Segment-level evaluation
 # ============================================================
 
@@ -259,6 +285,9 @@ def evaluate_single_segment(
     hr_gen = estimate_hr_ecg(gen_ecg, fs)
     maehr_gen = np.abs(hr_gt - hr_gen) if (not np.isnan(hr_gt) and not np.isnan(hr_gen)) else np.nan
 
+    rmssd_gt = rmssd_ms(real_ecg, fs)
+    rmssd_gen = rmssd_ms(gen_ecg, fs)
+
     result = {
         "FD": fd,
         "RMSE_mV": seg_rmse,
@@ -266,6 +295,9 @@ def evaluate_single_segment(
         "HR_GT_bpm": hr_gt,
         "HR_genECG_bpm": hr_gen,
         "MAEHR_Eprime_bpm": maehr_gen,
+        "RMSSD_GT_ms": rmssd_gt,
+        "RMSSD_gen_ms": rmssd_gen,
+        "RMSSD_err_ms": np.abs(rmssd_gt - rmssd_gen),  # NaN if either is NaN
     }
 
     if ppg is not None:
@@ -294,6 +326,11 @@ class EvaluationSummary:
     MAEHR_P_mean: Optional[float] = None
     MAEHR_P_std: Optional[float] = None
     valid_HR_segments: Optional[int] = None
+    RMSSD_err_mean: Optional[float] = None
+    RMSSD_err_std: Optional[float] = None
+    valid_RMSSD_segments: Optional[int] = None
+    KL_real_gen: Optional[float] = None
+    KL_gen_real: Optional[float] = None
 
 
 def summarize_array(x: np.ndarray) -> Tuple[float, float]:
@@ -370,6 +407,11 @@ def evaluate_dataset(
 
     valid_hr_segments = int(np.sum(~np.isnan(df["MAEHR_Eprime_bpm"].values)))
 
+    rmssd_err_mean, rmssd_err_std = summarize_array(df["RMSSD_err_ms"].values)
+    valid_rmssd_segments = int(np.sum(~np.isnan(df["RMSSD_err_ms"].values)))
+    kl_real_gen = kl_divergence(real_ecg_segments.ravel(), gen_ecg_segments.ravel())
+    kl_gen_real = kl_divergence(gen_ecg_segments.ravel(), real_ecg_segments.ravel())
+
     summary = EvaluationSummary(
         FD_mean=fd_mean,
         FD_std=fd_std,
@@ -382,6 +424,11 @@ def evaluate_dataset(
         MAEHR_P_mean=mae_p_mean,
         MAEHR_P_std=mae_p_std,
         valid_HR_segments=valid_hr_segments,
+        RMSSD_err_mean=rmssd_err_mean,
+        RMSSD_err_std=rmssd_err_std,
+        valid_RMSSD_segments=valid_rmssd_segments,
+        KL_real_gen=kl_real_gen,
+        KL_gen_real=kl_gen_real,
     )
 
     return df, summary
@@ -392,7 +439,7 @@ def evaluate_dataset(
 # ============================================================
 
 def summarize_by_group(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
-    metrics = ["FD", "RMSE_mV", "rho", "MAEHR_Eprime_bpm"]
+    metrics = ["FD", "RMSE_mV", "rho", "MAEHR_Eprime_bpm", "RMSSD_err_ms"]
     if "MAEHR_P_bpm" in df.columns:
         metrics.append("MAEHR_P_bpm")
 
