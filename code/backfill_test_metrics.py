@@ -19,7 +19,7 @@ from torch.utils.data import DataLoader
 
 from eval import evaluate_dataset
 from train import (ModelConfig, PPGtoECGGenerator, PairedPPGECGDataset,
-                   load_training_data, set_seed, split_subjects)
+                   load_training_data, set_seed, split_indices)
 
 
 METRICS = {
@@ -34,10 +34,15 @@ METRICS = {
     "MAEHR_P_mean": "test/eval/MAEHR_P_mean_bpm",
     "MAEHR_P_std": "test/eval/MAEHR_P_std_bpm",
     "valid_HR_segments": "test/eval/valid_HR_segments",
+    "RMSSD_err_mean": "test/eval/RMSSD_err_mean_ms",
+    "RMSSD_err_std": "test/eval/RMSSD_err_std_ms",
+    "valid_RMSSD_segments": "test/eval/valid_RMSSD_segments",
+    "KL_real_gen": "test/eval/KL_real_gen",
+    "KL_gen_real": "test/eval/KL_gen_real",
 }
 PROVENANCE = "test/eval/checkpoint_best_epoch"
 CHECK_CONFIG = ("model_name", "sampling_rate", "window_seconds", "overlap",
-                "data_loader", "data_fraction", "seed", "in_channels",
+                "data_loader", "data_fraction", "seed", "num_val_subjects", "num_test_subjects", "in_channels",
                 "out_channels", "base_channels", "num_unet_layers",
                 "gen_transformer_dim", "gen_transformer_layers",
                 "gen_transformer_heads", "gen_transformer_mlp_ratio",
@@ -98,6 +103,17 @@ def load_checkpoint(path: Path):
     raw_config = checkpoint.get("config")
     if not isinstance(raw_config, dict):
         raise ValueError(f"Missing checkpoint configuration: {path}")
+    # Do not silently use the new train.py split defaults for a checkpoint
+    # trained with the previous, incompatible subject-splitting algorithm.
+    split_keys = {"num_val_subjects", "num_test_subjects"}
+    if not split_keys.issubset(raw_config):
+        raise ValueError(
+            f"Checkpoint {path} uses the older subject-splitting scheme "
+            "(missing num_val_subjects/num_test_subjects). "
+            "Reconstruct its original test split using the matching training "
+            "code; recalculating it with the current train.py would give "
+            "incorrect test metrics."
+        )
     allowed = {field.name for field in fields(ModelConfig)}
     cfg = ModelConfig(**{key: value for key, value in raw_config.items() if key in allowed})
     return checkpoint, cfg
@@ -114,13 +130,17 @@ def matches_wandb_config(run, cfg):
 
 def evaluate_checkpoint(checkpoint, cfg, device):
     set_seed(cfg.seed)
-    ppg, ecg, subject_ids = load_training_data(
+    # Current train.py returns four values, including the original
+    # subject-level split. Reuse it rather than drawing a new test set.
+    ppg, ecg, subject_ids, split = load_training_data(
         cfg.data_loader, cfg.data_dir, sampling_rate=cfg.sampling_rate,
         window_seconds=cfg.window_seconds, overlap_ratio=cfg.overlap,
+        num_val_subjects=cfg.num_val_subjects,
+        num_test_subjects=cfg.num_test_subjects,
         data_fraction=cfg.data_fraction, seed=cfg.seed,
         held_out_subject=cfg.held_out_subject,
     )
-    _, _, test_indices = split_subjects(subject_ids, cfg.held_out_subject, cfg.seed)
+    _, _, test_indices = split_indices(subject_ids, split)
     if not len(test_indices):
         raise ValueError("Empty held-out test split")
     print(f"  Test: {len(test_indices)} windows; subjects={np.unique(subject_ids[test_indices]).tolist()}")
