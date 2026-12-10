@@ -39,6 +39,8 @@ METRICS = {
     "valid_RMSSD_segments": "test/eval/valid_RMSSD_segments",
     "KL_real_gen": "test/eval/KL_real_gen",
     "KL_gen_real": "test/eval/KL_gen_real",
+    "DTW_mean": "test/eval/DTW_mean",
+    "DTW_std": "test/eval/DTW_std",
 }
 PROVENANCE = "test/eval/checkpoint_best_epoch"
 CHECK_CONFIG = ("model_name", "sampling_rate", "window_seconds", "overlap",

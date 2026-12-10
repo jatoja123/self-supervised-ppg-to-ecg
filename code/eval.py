@@ -5,6 +5,7 @@ Evaluation metrics for ECG generation
 Implements the following metrics:
 
 Fréchet Distance (FD)
+Dynamic Time Warping (DTW)
 Root Mean Squared Error (RMSE)
 Pearson's Correlation Coefficient (rho)
 Mean Absolute Error for Heart Rate (MAEHR)
@@ -70,6 +71,19 @@ def discrete_frechet_distance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
                 current[j] = max(min(previous[j], previous[j - 1], current[j - 1]), distance)
         previous, current = current, previous
     return float(previous[-1])
+
+
+def dtw_distance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    n, m = len(y_true), len(y_pred)
+    previous = np.full(m + 1, np.inf)
+    previous[0] = 0.0
+    for i in range(n):
+        current = np.full(m + 1, np.inf)
+        for j in range(m):
+            cost = abs(y_true[i] - y_pred[j])
+            current[j + 1] = cost + min(previous[j], previous[j + 1], current[j])
+        previous = current
+    return float(previous[m] / n)
 
 
 # ============================================================
@@ -278,6 +292,7 @@ def evaluate_single_segment(
     ppg: Optional[np.ndarray] = None,
 ) -> Dict[str, float]:
     fd = discrete_frechet_distance(real_ecg, gen_ecg)
+    dtw = dtw_distance(real_ecg, gen_ecg)
     seg_rmse = rmse(real_ecg, gen_ecg)
     rho = pearson_rho(real_ecg, gen_ecg)
 
@@ -290,6 +305,7 @@ def evaluate_single_segment(
 
     result = {
         "FD": fd,
+        "DTW": dtw,
         "RMSE_mV": seg_rmse,
         "rho": rho,
         "HR_GT_bpm": hr_gt,
@@ -331,6 +347,8 @@ class EvaluationSummary:
     valid_RMSSD_segments: Optional[int] = None
     KL_real_gen: Optional[float] = None
     KL_gen_real: Optional[float] = None
+    DTW_mean: Optional[float] = None
+    DTW_std: Optional[float] = None
 
 
 def summarize_array(x: np.ndarray) -> Tuple[float, float]:
@@ -411,6 +429,7 @@ def evaluate_dataset(
     valid_rmssd_segments = int(np.sum(~np.isnan(df["RMSSD_err_ms"].values)))
     kl_real_gen = kl_divergence(real_ecg_segments.ravel(), gen_ecg_segments.ravel())
     kl_gen_real = kl_divergence(gen_ecg_segments.ravel(), real_ecg_segments.ravel())
+    dtw_mean, dtw_std = summarize_array(df["DTW"].values)
 
     summary = EvaluationSummary(
         FD_mean=fd_mean,
@@ -429,6 +448,8 @@ def evaluate_dataset(
         valid_RMSSD_segments=valid_rmssd_segments,
         KL_real_gen=kl_real_gen,
         KL_gen_real=kl_gen_real,
+        DTW_mean=dtw_mean,
+        DTW_std=dtw_std,
     )
 
     return df, summary
@@ -439,7 +460,7 @@ def evaluate_dataset(
 # ============================================================
 
 def summarize_by_group(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
-    metrics = ["FD", "RMSE_mV", "rho", "MAEHR_Eprime_bpm", "RMSSD_err_ms"]
+    metrics = ["FD", "DTW", "RMSE_mV", "rho", "MAEHR_Eprime_bpm", "RMSSD_err_ms"]
     if "MAEHR_P_bpm" in df.columns:
         metrics.append("MAEHR_P_bpm")
 
