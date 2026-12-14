@@ -18,8 +18,8 @@ import torch
 from torch.utils.data import DataLoader
 
 from eval import evaluate_dataset
-from train import (ModelConfig, PPGtoECGGenerator, PairedPPGECGDataset,
-                   load_training_data, set_seed, split_indices)
+from data import PairedPPGECGDataset, load_training_data, split_indices
+from train import ModelConfig, PPGtoECGGenerator, set_seed
 
 
 METRICS = {
@@ -44,7 +44,7 @@ METRICS = {
 }
 PROVENANCE = "test/eval/checkpoint_best_epoch"
 CHECK_CONFIG = ("model_name", "sampling_rate", "window_seconds", "overlap",
-                "data_loader", "data_fraction", "seed", "num_val_subjects", "num_test_subjects", "in_channels",
+                "datasets", "data_fraction", "seed", "num_val_subjects", "num_test_subjects", "in_channels",
                 "out_channels", "base_channels", "num_unet_layers",
                 "gen_transformer_dim", "gen_transformer_layers",
                 "gen_transformer_heads", "gen_transformer_mlp_ratio",
@@ -135,8 +135,8 @@ def evaluate_checkpoint(checkpoint, cfg, device):
     # Current train.py returns four values, including the original
     # subject-level split. Reuse it rather than drawing a new test set.
     ppg, ecg, subject_ids, split = load_training_data(
-        cfg.data_loader, cfg.data_dir, sampling_rate=cfg.sampling_rate,
-        window_seconds=cfg.window_seconds, overlap_ratio=cfg.overlap,
+        cfg.datasets, cfg.data_dirs, sampling_rate=cfg.sampling_rate,
+        window_seconds=cfg.window_seconds, overlap=cfg.overlap,
         num_val_subjects=cfg.num_val_subjects,
         num_test_subjects=cfg.num_test_subjects,
         data_fraction=cfg.data_fraction, seed=cfg.seed,

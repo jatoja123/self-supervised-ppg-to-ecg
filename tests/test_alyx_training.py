@@ -11,8 +11,15 @@ from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code"))
 import train
-import alyx_data
+from data import PairedPPGECGDataset, TransformationRecognitionDataset, plan_subject_split, split_indices
+from data.sources import alyx
+from data.windows import build_source
 from signal_preprocessing import resample_signal_cubic
+
+
+def load(root, **kwargs):
+    kwargs = {"sampling_rate": 130, "window_seconds": 4.0, "overlap": 0.2, **kwargs}
+    return build_source("alyx", root, **kwargs)
 
 
 class AlyxTrainingTests(unittest.TestCase):
@@ -31,13 +38,13 @@ class AlyxTrainingTests(unittest.TestCase):
                     str(1_650_000_001 * multiplier): [2],
                     str(1_650_000_000 * multiplier): [1],
                 }}))
-                times, values = alyx_data.read_alyx_signal(path)
+                times, values = alyx.read_alyx_signal(path)
                 np.testing.assert_allclose(times - times[0], [0, 1])
                 np.testing.assert_array_equal(values, [1, 2])
             path.write_text(json.dumps({"data": {
                 "2022-05-19T10:00:01Z": [2], "2022-05-19T10:00:00Z": [1],
             }}))
-            times, _ = alyx_data.read_alyx_signal(path)
+            times, _ = alyx.read_alyx_signal(path)
             self.assertEqual(times[1] - times[0], 1)
 
     @staticmethod
@@ -67,11 +74,11 @@ class AlyxTrainingTests(unittest.TestCase):
             root = Path(directory)
             self.write_session(root, 42, indexed=True)
             path = root / "players/42/2022-05-19/empatica/PPG.json"
-            times, values = alyx_data.read_alyx_signal(path)
+            times, values = alyx.read_alyx_signal(path)
             self.assertEqual(len(times), 64 * 16)
             np.testing.assert_allclose(np.diff(times), 1 / 64)
             self.assertEqual(len(values), len(times))
-            ppg, ecg, subjects = alyx_data.load_alyx_segments(root)
+            ppg, ecg, subjects = load(root)
             self.assertEqual(ppg.shape, (4, 520))
             self.assertEqual(ecg.shape, ppg.shape)
             self.assertEqual(set(subjects), {42})
@@ -81,15 +88,15 @@ class AlyxTrainingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.write_session(root, 42, gap=True, indexed=True)
-            with self.assertRaisesRegex(ValueError, "No usable paired windows"):
-                alyx_data.load_alyx_segments(root)
+            with self.assertRaisesRegex(ValueError, "no usable paired windows"):
+                load(root)
 
     def test_loader_aligns_resamples_normalizes_and_splits_players(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for player in (42, 43, 44):
                 self.write_session(root, player)
-            ppg, ecg, subjects = alyx_data.load_alyx_segments(root, sampling_rate=130)
+            ppg, ecg, subjects = load(root)
             self.assertEqual(ppg.shape, (12, 520))
             self.assertEqual(ecg.dtype, np.float32)
             self.assertTrue(np.isfinite(ppg).all())
@@ -97,7 +104,9 @@ class AlyxTrainingTests(unittest.TestCase):
             np.testing.assert_allclose(ecg.max(axis=1), 1)
             # Offset recordings of the same wave should agree after alignment.
             self.assertGreater(np.corrcoef(ppg[1], ecg[1])[0, 1], 0.98)
-            splits = train.split_subjects(subjects, held_out_subject=44)
+            split = plan_subject_split(subjects, num_val_subjects=1, num_test_subjects=1,
+                                       held_out_subject=44)
+            splits = split_indices(subjects, split)
             player_sets = [set(subjects[indices]) for indices in splits]
             self.assertEqual(player_sets[2], {44})
             for first, second in ((0, 1), (0, 2), (1, 2)):
@@ -107,26 +116,26 @@ class AlyxTrainingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.write_session(root, 42, ppg_delay=0.2)
-            ppg, ecg, _ = alyx_data.load_alyx_segments(root, sampling_rate=130)
+            ppg, ecg, _ = load(root)
             self.assertGreater(np.corrcoef(ppg[1], ecg[1])[0, 1], 0.98)
 
     def test_gaps_are_not_interpolated_into_training_windows(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.write_session(root, 42, gap=True)
-            with self.assertRaisesRegex(ValueError, "No usable paired windows"):
-                alyx_data.load_alyx_segments(root, sampling_rate=130)
+            with self.assertRaisesRegex(ValueError, "no usable paired windows"):
+                load(root)
 
     def test_dvc_only_checkout_has_actionable_error(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "players").mkdir()
             with self.assertRaisesRegex(FileNotFoundError, "DVC"):
-                alyx_data.load_alyx_segments(root, sampling_rate=130)
+                load(root)
 
     def test_ssl_uses_six_real_transformations_with_valid_labels(self):
         wave = np.sin(np.arange(64) / 5).astype(np.float32)[None]
-        dataset = train.TransformationRecognitionDataset(wave)
+        dataset = TransformationRecognitionDataset(wave)
         self.assertEqual(len(dataset), 6)
         for idx in range(6):
             transformed, label = dataset[idx]
@@ -146,11 +155,11 @@ class AlyxTrainingTests(unittest.TestCase):
             batch_size=2, epochs_pretrain=1, epochs_gan=1, n_critic=1, device="cpu",
         )
         wave = np.sin(np.arange(64) / 5).astype(np.float32)[None].repeat(2, axis=0)
-        ssl = DataLoader(train.TransformationRecognitionDataset(wave), batch_size=2)
+        ssl = DataLoader(TransformationRecognitionDataset(wave), batch_size=2)
         pretrained = train.train_ssl_pretraining(train.ECGTransformerDiscriminator(cfg), ssl, ssl, cfg)
         discriminator = train.transfer_pretrained_discriminator_backbone(
             pretrained, train.ECGTransformerDiscriminator(cfg), freeze_backbone=True)
-        loader = DataLoader(train.PairedPPGECGDataset(wave, wave), batch_size=2)
+        loader = DataLoader(PairedPPGECGDataset(wave, wave), batch_size=2)
         generator, _, history = train.train_wgan_gp(
             train.PPGtoECGGenerator(cfg), discriminator, loader, loader, cfg)
         self.assertTrue(np.isfinite(history["g_loss"]).all())

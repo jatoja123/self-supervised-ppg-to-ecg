@@ -29,18 +29,14 @@ ECG: (B, 1, T)
 from __future__ import annotations
 
 import os
-import json
-import hashlib
 import math
-import inspect
 import yaml
 import copy
 import random
 import argparse
 import re
 from datetime import datetime
-from dataclasses import asdict, fields
-from importlib import import_module
+from dataclasses import asdict, field, fields
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Optional, Dict, Tuple, List, Union
@@ -50,9 +46,10 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import DataLoader
 
-from self_supervised_transformation import apply_transformation
+from data import (PairedPPGECGDataset, TransformationRecognitionDataset,
+                  load_training_data, split_indices)
 
 
 # ============================================================
@@ -139,8 +136,12 @@ class ModelConfig:
     early_stopping_patience: int = 12
 
     # data & dataset
-    data_loader: str = "alyx_data:load_alyx_segments"
-    data_dir: Optional[Union[Path, str]] = None
+    # Names registered in code/data/sources/__init__.py; several are concatenated.
+    datasets: List[str] = field(default_factory=lambda: ["alyx"])
+    # Optional raw-data directory per dataset, e.g. {"alyx": "D:/who-is-alyx-2.1"}.
+    data_dirs: Dict[str, Union[Path, str]] = field(default_factory=dict)
+    # Ignore cache/windows/*.npz and preprocess the raw files again.
+    rebuild_data_cache: bool = False
     # Validation and test sets ALWAYS contain a fixed number of subjects,
     # drawn first (from all participants). data_fraction is applied only to
     # the REMAINING subjects and controls the size of the TRAINING set.
@@ -180,9 +181,10 @@ class ModelConfig:
         if isinstance(self.betas, list):
             self.betas = tuple(self.betas)
 
-        # Konwersja data_dir ze str na Path (jeśli podano)
-        if self.data_dir is not None:
-            self.data_dir = Path(self.data_dir)
+        if isinstance(self.datasets, str):
+            self.datasets = [self.datasets]
+        self.datasets = list(self.datasets)
+        self.data_dirs = {name: Path(path) for name, path in (self.data_dirs or {}).items()}
 
         # Obsługa dynamicznego przydzielania urządzenia
         if self.device == "auto":
@@ -305,7 +307,7 @@ def create_wandb_run(cfg: ModelConfig, run_dir: Path):
 
     # Avoid publishing local filesystem paths and subject identifiers as cloud metadata.
     run_config = _yaml_safe(asdict(cfg))
-    run_config.pop("data_dir", None)
+    run_config.pop("data_dirs", None)
     run_config.pop("held_out_subject", None)
 
     run = wandb.init(
@@ -779,54 +781,6 @@ class ECGTransformerDiscriminator(nn.Module):
 
 
 # ============================================================
-# Datasets
-# ============================================================
-
-class PairedPPGECGDataset(Dataset):
-    """
-    For GAN training:
-    returns (ppg, ecg)
-    shapes:
-        ppg -> (1, T)
-        ecg -> (1, T)
-    """
-
-    def __init__(self, ppg_segments: np.ndarray, ecg_segments: np.ndarray):
-        assert ppg_segments.shape == ecg_segments.shape
-        assert ppg_segments.ndim == 2
-        self.ppg = ppg_segments.astype(np.float32)
-        self.ecg = ecg_segments.astype(np.float32)
-
-    def __len__(self):
-        return len(self.ppg)
-
-    def __getitem__(self, idx):
-        ppg = torch.tensor(self.ppg[idx], dtype=torch.float32).unsqueeze(0)
-        ecg = torch.tensor(self.ecg[idx], dtype=torch.float32).unsqueeze(0)
-        return ppg, ecg
-
-
-class SSLTransformationDataset(Dataset):
-    """
-    For discriminator self-supervised pretraining.
-    Expects transformed ECG segments and pseudo-labels.
-    """
-
-    def __init__(self, ecg_segments: np.ndarray, labels: np.ndarray):
-        assert len(ecg_segments) == len(labels)
-        self.x = ecg_segments.astype(np.float32)
-        self.y = labels.astype(np.int64)
-
-    def __len__(self):
-        return len(self.x)
-
-    def __getitem__(self, idx):
-        x = torch.tensor(self.x[idx], dtype=torch.float32).unsqueeze(0)
-        y = torch.tensor(self.y[idx], dtype=torch.long)
-        return x, y
-
-
-# ============================================================
 # Losses
 # ============================================================
 
@@ -1199,300 +1153,6 @@ def transfer_pretrained_discriminator_backbone(
     return gan_discriminator
 
 
-# ============================================================
-# Subject-level split: fixed validation/test sizes, data_fraction for train
-# ============================================================
-
-def _subject_sort_key(subject):
-    text = str(subject)
-    return (not text.isdigit(), int(text) if text.isdigit() else 0, text)
-
-
-def _sorted_subjects(subjects) -> list:
-    """Unique subjects (compared as strings), numeric IDs first in numeric order."""
-    unique = {}
-    for s in subjects:
-        unique.setdefault(str(s), s)
-    return sorted(unique.values(), key=_subject_sort_key)
-
-
-def _as_subject_list(value) -> list:
-    if value is None:
-        return []
-    if isinstance(value, (list, tuple, np.ndarray)):
-        return list(value)
-    return [value]
-
-
-def plan_subject_split(available_subjects, *, num_val_subjects: int, num_test_subjects: int,
-                       data_fraction: float = 1.0, seed: int = 42,
-                       held_out_subject=None) -> Dict[str, list]:
-    """Assign SUBJECTS (never single windows) to train/validation/test.
-
-    1. Test: subjects from held_out_subject (if given), filled up to
-       num_test_subjects by a seeded random draw from all subjects.
-    2. Validation: the next num_val_subjects subjects of the same draw.
-    3. Train: ceil(data_fraction * remaining) of the REMAINING subjects.
-
-    Validation/test do not depend on data_fraction, so changing data_fraction
-    changes only the training set. Training subsets are nested: the subjects
-    used with data_fraction=0.1 are also used with data_fraction=0.2.
-    """
-    if not 0 < data_fraction <= 1:
-        raise ValueError("data_fraction must be in (0, 1]")
-    unique = _sorted_subjects(available_subjects)
-    n_fixed = num_val_subjects + num_test_subjects
-    if len(unique) <= n_fixed:
-        raise ValueError(
-            f"Found {len(unique)} subjects, but num_test_subjects + num_val_subjects = "
-            f"{n_fixed}; at least one subject must remain for training")
-
-    by_name = {str(s): s for s in unique}
-    forced = []
-    for subject in _as_subject_list(held_out_subject):
-        if str(subject) not in by_name:
-            raise ValueError(f"held_out_subject={subject} not found in available subjects")
-        if by_name[str(subject)] not in forced:
-            forced.append(by_name[str(subject)])
-    if len(forced) > num_test_subjects:
-        raise ValueError(f"held_out_subject lists {len(forced)} subjects, "
-                         f"but num_test_subjects={num_test_subjects}")
-
-    forced_names = {str(s) for s in forced}
-    rest = [s for s in unique if str(s) not in forced_names]
-    order = [rest[int(i)] for i in np.random.default_rng(seed).permutation(len(rest))]
-
-    n_fill = num_test_subjects - len(forced)
-    test = forced + order[:n_fill]
-    val = order[n_fill:n_fill + num_val_subjects]
-    pool = order[n_fill + num_val_subjects:]
-    # Small epsilon: 0.1 * 30 = 3.0000000000000004 must give 3, not 4.
-    n_train = min(len(pool), max(1, math.ceil(len(pool) * data_fraction - 1e-9)))
-    train = pool[:n_train]
-
-    return {
-        "train": _sorted_subjects(train),
-        "validation": _sorted_subjects(val),
-        "test": _sorted_subjects(test),
-        "available_for_train": len(pool),
-    }
-
-
-def split_indices(subject_ids: np.ndarray, split: Dict[str, list]):
-    """Window indices for each split; every window of a subject stays in one split."""
-    ids = np.asarray(subject_ids).astype(str)
-    present = set(ids.tolist())
-    result = {}
-    for name in ("train", "validation", "test"):
-        names = [str(s) for s in split[name]]
-        missing = [s for s in names if s not in present]
-        if missing:
-            print(f"WARNING: {name} subjects without usable windows: {missing}")
-        idx = np.where(np.isin(ids, names))[0]
-        if not len(idx):
-            raise ValueError(f"The {name} split has no usable windows "
-                             f"(subjects: {split[name]})")
-        result[name] = idx
-    return result["train"], result["validation"], result["test"]
-
-
-def _alyx_participant_folders(data_dir: Optional[Path]):
-    """Discover subject directories without opening PPG/ECG files.
-
-    This is only a convenience for the 'who-is-alyx' directory layout.
-    Other loaders may expose their own subject-selection interface.
-    """
-    project_root = Path(__file__).resolve().parent.parent
-    candidates = (
-        [Path(data_dir)] if data_dir is not None else [
-            Path.cwd() / "data" / "who-is-alyx",
-            Path.cwd() / "data" / "who-is-alyx-2.1",
-            project_root / "data" / "who-is-alyx",
-            project_root / "data" / "who-is-alyx-2.1",
-        ]
-    )
-    for root in candidates:
-        players_dir = root if root.name == "players" else root / "players"
-        if players_dir.is_dir():
-            folder_names = [d.name for d in players_dir.iterdir() if d.is_dir()]
-            if folder_names:
-                return [int(name) if name.isdecimal() else name for name in folder_names]
-    return None
-
-
-def _plain_subject(subject):
-    """numpy scalar -> plain Python value (for JSON / loader arguments)."""
-    return subject.item() if hasattr(subject, "item") else subject
-
-
-def _usable_subjects_cache_path(loader_spec: str, data_dir: Optional[Path], *,
-                                sampling_rate: int, window_seconds: float,
-                                overlap_ratio: float) -> Path:
-    """One cache file per loader + data directory + windowing settings."""
-    key = json.dumps({
-        "loader": loader_spec,
-        "data_dir": str(Path(data_dir).resolve()) if data_dir is not None else None,
-        "sampling_rate": sampling_rate,
-        "window_seconds": float(window_seconds),
-        "overlap": float(overlap_ratio),
-    }, sort_keys=True)
-    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
-    return Path("cache") / f"usable_subjects_{digest}.json"
-
-
-def _read_usable_subjects(path: Path, folder_subjects: list):
-    """Cached usable subjects, or None if missing/stale (folder list changed)."""
-    if not path.exists():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if sorted(map(str, data.get("folders", []))) != sorted(map(str, folder_subjects)):
-        print(f"Participant folders changed; ignoring stale cache {path}")
-        return None
-    return data.get("usable") or None
-
-
-def _write_usable_subjects(path: Path, folder_subjects: list, usable: list):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".json.tmp")
-    temp.write_text(json.dumps({
-        "folders": [str(s) for s in _sorted_subjects(folder_subjects)],
-        "usable": [_plain_subject(s) for s in usable],
-        "created_at": datetime.now().isoformat(timespec="seconds"),
-    }, indent=2), encoding="utf-8")
-    os.replace(temp, path)
-    print(f"Saved list of {len(usable)} usable participants to {path.resolve()}")
-
-
-def load_training_data(loader_spec: str, data_dir: Optional[Path], *,
-                       sampling_rate: int, window_seconds: float, overlap_ratio: float,
-                       num_val_subjects: int, num_test_subjects: int,
-                       data_fraction: float = 1.0, seed: int = 42,
-                       held_out_subject=None):
-    """Return paired PPG/ECG windows and the subject split.
-
-    The split is always planned on subjects that HAVE usable windows, so
-    validation/test can never be empty because of unusable recordings.
-    Usable subjects are only known after loading, so:
-      * first run (or after the cache is invalidated): load ALL participants,
-        save the list of usable ones to cache/usable_subjects_<hash>.json;
-      * next runs: read that list, plan the split and pass 'selected_subjects'
-        to the loader so only the selected participants are read.
-    Loaders without 'selected_subjects' always load everything.
-    Delete the cache/ file to force a full re-scan.
-    """
-    if sampling_rate <= 0 or not np.isfinite(window_seconds) or window_seconds <= 0:
-        raise ValueError("Sampling rate and window length must be positive")
-    if not 0 <= overlap_ratio < 1:
-        raise ValueError("Overlap must satisfy 0 <= overlap < 1")
-    if not 0 < data_fraction <= 1:
-        raise ValueError("data_fraction must be in (0, 1]")
-
-    module_name, separator, function_name = loader_spec.partition(":")
-    if not separator or not module_name or not function_name:
-        raise ValueError("Data loader must use module:function syntax")
-    loader = getattr(import_module(module_name), function_name)
-
-    loader_kwargs = dict(
-        data_dir=data_dir, sampling_rate=sampling_rate,
-        window_seconds=window_seconds, overlap_ratio=overlap_ratio
-    )
-    split_kwargs = dict(num_val_subjects=num_val_subjects, num_test_subjects=num_test_subjects,
-                        data_fraction=data_fraction, seed=seed,
-                        held_out_subject=held_out_subject)
-
-    try:
-        supports_subject_filter = "selected_subjects" in inspect.signature(loader).parameters
-    except (TypeError, ValueError):
-        supports_subject_filter = False
-    folder_subjects = _alyx_participant_folders(data_dir) if supports_subject_filter else None
-    cache_path = _usable_subjects_cache_path(
-        loader_spec, data_dir, sampling_rate=sampling_rate,
-        window_seconds=window_seconds, overlap_ratio=overlap_ratio)
-
-    split = None
-    if folder_subjects is not None:
-        usable = _read_usable_subjects(cache_path, folder_subjects)
-        if usable is not None:
-            split = plan_subject_split(usable, **split_kwargs)
-            selected = {str(s) for s in split["train"] + split["validation"] + split["test"]}
-            # Pass IDs in the same form as the folder names (int or str).
-            loader_kwargs["selected_subjects"] = _sorted_subjects(
-                [s for s in folder_subjects if str(s) in selected])
-            print(f"Using cached list of {len(usable)} usable participants ({cache_path}); "
-                  f"loading only {len(selected)} selected")
-        else:
-            print("No usable-participant cache yet: loading ALL participants once "
-                  "to find out which have usable PPG/ECG")
-    elif data_fraction < 1.0:
-        print("WARNING: data loader does not support 'selected_subjects' (or participant "
-              "directories could not be found). Loading all participants first; "
-              "applying the split to the returned arrays.")
-
-    ppg, ecg, subject_ids = loader(**loader_kwargs)
-    ppg, ecg = np.asarray(ppg, dtype=np.float32), np.asarray(ecg, dtype=np.float32)
-    subject_ids = np.asarray(subject_ids)
-    if ppg.ndim != 2 or ecg.shape != ppg.shape or not len(ppg) or ppg.shape[1] < 16:
-        raise ValueError("Loader must return nonempty paired PPG/ECG arrays of shape (N, T), T >= 16")
-    if subject_ids.ndim != 1 or len(subject_ids) != len(ppg):
-        raise ValueError("Loader must return one subject ID per paired window")
-    if not np.isfinite(ppg).all() or not np.isfinite(ecg).all():
-        raise ValueError("Loader returned non-finite PPG/ECG samples")
-    if max(np.max(np.abs(ppg)), np.max(np.abs(ecg))) > 1.00001:
-        raise ValueError("Loader must normalize PPG/ECG to [-1, 1]")
-
-    if split is None:
-        # Everything was loaded: the returned subjects ARE the usable ones.
-        usable = _sorted_subjects([_plain_subject(s) for s in subject_ids])
-        if folder_subjects is not None:
-            _write_usable_subjects(cache_path, folder_subjects, usable)
-            print(f"{len(usable)}/{len(_sorted_subjects(folder_subjects))} participant "
-                  f"folders contain usable PPG/ECG")
-        split = plan_subject_split(usable, **split_kwargs)
-    elif any(str(s) not in set(subject_ids.astype(str).tolist())
-             for s in split["validation"] + split["test"]):
-        print(f"WARNING: some cached participants returned no windows; "
-              f"delete {cache_path} to re-scan the data")
-
-    selected = [str(s) for s in split["train"] + split["validation"] + split["test"]]
-    mask = np.isin(subject_ids.astype(str), selected)
-    ppg, ecg, subject_ids = ppg[mask], ecg[mask], subject_ids[mask]
-
-    print(f"Subjects: test={len(split['test'])}, validation={len(split['validation'])}, "
-          f"train={len(split['train'])}/{split['available_for_train']} "
-          f"(data_fraction={data_fraction})")
-    print(f"Dataset after filtering: {len(subject_ids)} windows, "
-          f"{len(np.unique(subject_ids))} participants")
-    return ppg, ecg, subject_ids, split
-
-
-class TransformationRecognitionDataset(Dataset):
-    """Six actual ECG transformations, with contiguous labels 0..5.
-
-    Generate on demand to avoid materializing six copies of the recordings.
-    Each index has a fixed seed so validation transformations remain stable.
-    """
-    names = ("noise_addition", "scaling", "temporal_inversion", "permutation", "negation", "time_warping")
-
-    def __init__(self, ecg_segments: np.ndarray, seed: int = 42):
-        self.ecg = ecg_segments
-        self.seed = seed
-
-    def __len__(self):
-        return len(self.ecg) * len(self.names)
-
-    def __getitem__(self, idx):
-        sample_idx, label = divmod(idx, len(self.names))
-        state = np.random.get_state()
-        try:
-            np.random.seed((self.seed + idx) % (2 ** 32))
-            transformed, _ = apply_transformation(self.ecg[sample_idx], self.names[label])
-        finally:
-            np.random.set_state(state)
-        return torch.from_numpy(transformed.copy()).unsqueeze(0), torch.tensor(label, dtype=torch.long)
-
 CONFIG = "lite.yaml"
 
 
@@ -1519,18 +1179,17 @@ def main(argv: Optional[List[str]] = None):
     try:
         print("Loading data")
         ppg_segments, ecg_segments, subject_ids, split = load_training_data(
-            cfg.data_loader, cfg.data_dir, sampling_rate=cfg.sampling_rate,
-            window_seconds=cfg.window_seconds, overlap_ratio=cfg.overlap,
+            cfg.datasets, cfg.data_dirs, sampling_rate=cfg.sampling_rate,
+            window_seconds=cfg.window_seconds, overlap=cfg.overlap,
             num_val_subjects=cfg.num_val_subjects, num_test_subjects=cfg.num_test_subjects,
             data_fraction=cfg.data_fraction, seed=cfg.seed,
-            held_out_subject=cfg.held_out_subject)
+            held_out_subject=cfg.held_out_subject, rebuild=cfg.rebuild_data_cache)
         window_size = ppg_segments.shape[1]
         if window_size + 1 > cfg.disc_max_tokens:
             raise ValueError("Window exceeds discriminator positional embedding capacity")
-        # Re-check on the real window length (a custom loader may differ).
         check_unet_window(window_size, cfg.num_unet_layers, cfg.max_tokens)
         final_train_idx, val_idx, test_idx = split_indices(subject_ids, split)
-    except (FileNotFoundError, ValueError, KeyError, ImportError, AttributeError, TypeError) as exc:
+    except (FileNotFoundError, ValueError) as exc:
         raise RuntimeError(f"Data loading or splitting failed: {exc}") from exc
     for name, indices in (("train", final_train_idx), ("validation", val_idx), ("test", test_idx)):
         print(f"{name}: {len(indices)} windows, subjects {np.unique(subject_ids[indices]).tolist()}")

@@ -15,8 +15,9 @@ def resample_signal_cubic(
     t_old = np.arange(len(x)) / original_fs if sample_times is None else np.asarray(sample_times)
     if target_times is None:
         duration = (len(x) - 1) / original_fs
-        n_new = int(round(duration * target_fs)) + 1
-        t_new = np.arange(n_new) / target_fs
+        # floor (not round): a grid point past the last sample would be NaN.
+        n_new = int(np.floor(duration * target_fs + 1e-9)) + 1
+        t_new = np.minimum(np.arange(n_new) / target_fs, t_old[-1])
     else:
         t_new = np.asarray(target_times)
     return CubicSpline(t_old, x, extrapolate=False)(t_new)
@@ -32,22 +33,6 @@ def butter_bandpass_ppg(x: np.ndarray, fs: int, low: float = 0.5, high: float = 
     nyq = fs / 2.0
     b, a = signal.butter(order, [low / nyq, high / nyq], btype="band")
     return signal.filtfilt(b, a, x)
-
-
-def median_denoise(x: np.ndarray, kernel_size: int = 5):
-    if kernel_size % 2 == 0:
-        kernel_size += 1
-    return signal.medfilt(x, kernel_size=kernel_size)
-
-
-def minmax_normalize_minus1_1(x: np.ndarray, eps: float = 1e-8):
-    xmin = np.min(x)
-    xmax = np.max(x)
-    return 2.0 * (x - xmin) / (xmax - xmin + eps) - 1.0, xmin, xmax
-
-
-def invert_minmax_minus1_1(x_norm: np.ndarray, xmin: float, xmax: float):
-    return ((x_norm + 1.0) / 2.0) * (xmax - xmin) + xmin
 
 
 def segment_with_overlap(x: np.ndarray, window_size: int, overlap_ratio: float = 0.2):

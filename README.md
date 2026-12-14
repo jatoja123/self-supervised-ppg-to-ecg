@@ -25,24 +25,43 @@ Electrocardiogram (ECG) signals are frequently utilized for detecting important 
 
 ## Data-Processing
 
-Dataset files must be downloaded separately. The default loader in
-`code/alyx_data.py` reads Who is Alyx? from `data/who-is-alyx` or
-`data/who-is-alyx-2.1`. A DVC checkout must contain the actual physiological
-JSON files, not just their `.dvc` pointers.
+Dataset files must be downloaded separately. Who is Alyx? is read from
+`data/who-is-alyx` or `data/who-is-alyx-2.1`. A DVC checkout must contain the
+actual physiological JSON files, not just their `.dvc` pointers.
 
-The loader supports Alyx JSON entries of the form
+The pipeline lives in `code/data/`:
+
+```
+raw files --[adapter: code/data/sources/<name>.py]--> synchronized chunks
+          --[code/data/preprocess.py]--> filtered, normalized windows
+          --[code/data/windows.py]--> cache/windows/<name>_<hash>.npz
+          --[code/data/splits.py]--> subject-level train/validation/test
+          --[code/data/datasets.py]--> torch Dataset
+```
+
+* **Adapter** (one per dataset) reads the raw format and synchronizes ECG and
+  PPG. It yields `Chunk`s: continuous, gap-free fragments of both signals on
+  one uniform clock.
+* **Shared preprocessing** (identical for all datasets): resample to
+  `sampling_rate`, band-pass (ECG FIR 0.5–45 Hz, PPG Butterworth 0.5–8 Hz),
+  windows with `overlap`, removal of flat windows, min-max to `[-1, 1]` per
+  window.
+* **Cache**: the first run with given settings preprocesses everything and
+  saves one `.npz` per dataset; later runs load it in seconds. The cache is
+  rebuilt when the list of recordings changes or with
+  `--set rebuild_data_cache=true`. Delete `cache/windows/` after changing
+  preprocessing code (or bump `CACHE_VERSION` in `code/data/windows.py`).
+
+The Alyx adapter supports JSON entries of the form
 `"sample_index": [value, "receipt timestamp"]`, as well as timestamp-keyed
 signals. For indexed recordings it reconstructs the sample clock at 130 Hz
 (ECG) or 64 Hz (PPG), anchored at the first receipt timestamp. Bluetooth
 receipt timestamps occur in batches and are not individual sample times.
 Missing indices are treated as gaps. Unmarked sample loss and differences
 in device delivery latency cannot be corrected from these files alone.
-
-For each paired recording, the loader matches PPG systolic peaks to ECG R
-peaks, shifts the PPG time axis so matched beats coincide, and resamples both
-signals onto the configured grid (130 Hz in the training configs) with cubic
-spline interpolation. It then filters and windows continuous portions of the
-aligned signals.
+For each paired recording, it matches PPG systolic peaks to ECG R peaks,
+shifts the PPG time axis so matched beats coincide, interpolates both signals
+onto the `sampling_rate` grid with cubic splines and cuts it at gaps.
 
 ## Train 
 
@@ -52,7 +71,7 @@ Run `self_supervised_transformation.py` to make self-supervised ECG transformati
 Check the default dataset without starting training:
 
 ```powershell
-.\.venv\Scripts\python.exe code/train.py --check-data
+.\.venv\Scripts\python.exe code/train.py --set check_data=true
 ```
 
 ### Backfill test metrics on existing W&B runs
@@ -70,43 +89,47 @@ W&B ID is unavailable), and updates that same run's summary. It never replaces
 existing metric values. Use `--metrics FD_mean rho_mean` to select specific
 metrics or `--results-dir PATH` for another checkpoint directory.
 
-For each checkpoint, its saved configuration supplies the loader, sampling rate,
+For each checkpoint, its saved configuration supplies the datasets, sampling rate,
 window size, overlap, subject fraction, seed and held-out subject. The script
 calls the same loading and splitting functions as `train.py`; `data_fraction`
 selects subjects, while the held-out test subject is preserved. It checks the
 saved configuration against W&B before evaluation and skips runs without a
-matching local checkpoint. `RMSE_*_normalized` is measured on the loader's
+matching local checkpoint. `RMSE_*_normalized` is measured on the pipeline's
 normalized `[-1, 1]` signals, not in millivolts. These metrics come from
 `code/eval.py`; the original `test/l1`, `test/rmse_normalized` and
 `test/pearson` values are left intact.
 
 ### Other datasets
 
-The models and training loop are independent of the file format. Add a module
-such as `code/my_data.py` exposing this function:
+The models and training loop are independent of the file format. Add an
+adapter `code/data/sources/my_data.py`:
 
 ```python
-def load_segments(data_dir, *, sampling_rate, window_seconds, overlap_ratio):
-    # Read your format, align PPG/ECG, resample to sampling_rate, filter,
-    # normalize each signal window to [-1, 1], and segment the recordings.
-    # Return float32 arrays (N, T) and subject IDs of shape (N,).
-    # T is normally round(sampling_rate * window_seconds).
-    # Give every window/session of the same participant the same ID.
-    return ppg_segments, ecg_segments, subject_ids
+from data.sources.base import Chunk, Source
+
+def sessions(root):            # cheap listing; a change invalidates the cache
+    return sorted(p.name for p in root.iterdir())
+
+def iter_chunks(root, fs):     # fs = target rate (optional hint)
+    for name in sessions(root):
+        ecg, ppg, native_fs = ...   # read, synchronize, drop gaps / NaNs
+        yield Chunk(subject=..., session=name, ecg=ecg, ppg=ppg, fs=native_fs)
+
+SOURCE = Source(default_root=lambda: Path("data/my-dataset"),
+                sessions=sessions, iter_chunks=iter_chunks)
 ```
 
-Select it without changing `train.py`:
+register it in `code/data/sources/__init__.py` (`SOURCES["my_data"] = my_data.SOURCE`)
+and select it in the YAML config or on the command line:
 
 ```powershell
-.\.venv\Scripts\python.exe code/train.py --data-loader my_data:load_segments --data-dir data/my-dataset --sampling-rate 128
+.\.venv\Scripts\python.exe code/train.py --set "datasets=[alyx, my_data]" --set "data_dirs={my_data: D:/my-dataset}"
 ```
 
-`data_dir` is a `Path`, or `None` when omitted; each loader chooses its own
-default directory. IDs can be integers or strings. The shared split requires
-at least three participants and keeps each participant in a single split;
-`--held-out-subject` selects the test participant. SSL uses the training ECG
-windows for every dataset. Shared filtering and windowing helpers live in
-`code/signal_preprocessing.py`.
+With several datasets their windows are concatenated and subject IDs become
+`<dataset>/<id>` (e.g. `held_out_subject: alyx/44`). IDs can be integers or
+strings; give every chunk of the same participant the same ID. The split keeps
+each participant in a single split. SSL uses the training ECG windows.
 
 
 

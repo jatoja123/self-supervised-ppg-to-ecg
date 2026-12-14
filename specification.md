@@ -81,9 +81,9 @@ sterownik i dystrybucję PyTorch odpowiednią do swojej karty.
 
 ### Układ katalogów
 
-Domyślny loader `alyx_data:load_alyx_segments` szuka danych najpierw w
+Adapter `alyx` (`code/data/sources/alyx.py`) szuka danych najpierw w
 `data/who-is-alyx`, jeśli taki katalog istnieje, a w przeciwnym razie w
-`data/who-is-alyx-2.1`. Ścieżkę można wskazać przez `--data-dir`.
+`data/who-is-alyx-2.1`. Ścieżkę można wskazać przez `data_dirs: {alyx: ...}`.
 
 ```text
 data/
@@ -101,9 +101,8 @@ data/
             └── ...
 ```
 
-`--data-dir` wskazuje katalog **zawierający `players`**, nie sam katalog
-`players`. Identyfikatory uczestników w tym loaderze muszą być liczbami
-całkowitymi. Do podziału train/validation/test potrzeba co najmniej trzech
+`data_dirs.alyx` wskazuje katalog zawierający `players` (albo sam `players`).
+Identyfikatory uczestników Alyx to liczby całkowite z nazw folderów. Do podziału train/validation/test potrzeba co najmniej trzech
 uczestników z użytecznymi parami sygnałów.
 
 Pobierz rzeczywiste pliki JSON. Pliki `ECG.json.dvc` i `PPG.json.dvc` są tylko
@@ -125,21 +124,22 @@ Oryginalne nagrania Alyx zawierają numery próbek i czasy odbioru:
 }
 ```
 
-Klucze `1`, `2`, … są indeksami próbek. Loader odtwarza czas przy użyciu
+Klucze `1`, `2`, … są indeksami próbek. Adapter odtwarza czas przy użyciu
 częstotliwości natywnych: **ECG 130 Hz**, **PPG 64 Hz**, z czasem odbioru
 pierwszej próbki jako początkiem. Czasy odbioru opisują transmisję pakietów;
 kilka próbek może mieć tę samą datę. Luki w indeksach pozostają lukami
 czasowymi. Utraty próbek bez luk w numeracji oraz różnic opóźnienia transmisji
 między urządzeniami nie da się skorygować na podstawie tych plików.
 
-Loader obsługuje również format `"timestamp": [wartość]` lub
+Adapter obsługuje również format `"timestamp": [wartość]` lub
 `"timestamp": wartość`, ze znacznikami Unix w s/ms/µs/ns albo datami ISO.
 Próbki są sortowane, a z powtórzonych znaczników czasu pozostaje pierwsza
 wartość. Daty bez strefy czasowej muszą być interpretowane we wspólnej strefie.
 
 ### Przetwarzanie sygnałów
 
-Każda sesja przechodzi następujące kroki:
+Kroki 1–5 wykonuje adapter Alyx, kroki 6–9 wspólny preprocessing
+(`code/data/preprocess.py`), taki sam dla każdego zbioru:
 
 1. Odczyt odpowiadających sobie plików ECG i PPG.
 2. Wyznaczenie wspólnego przedziału czasowego nagrań.
@@ -161,12 +161,12 @@ Każda sesja przechodzi następujące kroki:
 
 Okna nie przechodzą między sesjami ani przez wykryte duże przerwy. Małe luki
 mogą zostać interpolowane. Natywne częstotliwości 130/64 Hz są stałe dla
-loadera Alyx; `--sampling-rate` zmienia docelową siatkę obu sygnałów.
+adaptera Alyx; `sampling_rate` zmienia docelową siatkę obu sygnałów.
 
 Filtr ECG wymaga co najmniej **1204 próbek ciągłego fragmentu**, niezależnie
 od długości pojedynczego okna. To około 9,26 s przy 130 Hz lub 9,41 s przy
 128 Hz. Fragment musi mieć także co najmniej długość wybranego okna.
-Loader Alyx wymaga docelowej częstotliwości większej niż 90 Hz.
+Preprocessing wymaga docelowej częstotliwości większej niż 90 Hz (filtr ECG do 45 Hz).
 
 Normalizacja usuwa informację o bezwzględnej amplitudzie. Wynik generatora
 jest sygnałem znormalizowanym, a nie automatycznie ECG w jednostkach fizycznych.
@@ -210,7 +210,7 @@ być czasochłonne. Szybkie testy techniczne opisano w sekcji 10.
 ### Własna ścieżka i wybrany uczestnik testowy
 
 ```powershell
-.\.venv\Scripts\python.exe code/train.py --data-dir "D:\datasets\who-is-alyx-2.1" --sampling-rate 130 --window-seconds 8 --held-out-subject 44
+.\.venv\Scripts\python.exe code/train.py --set "data_dirs={alyx: D:/datasets/who-is-alyx-2.1}" --set held_out_subject=44
 ```
 
 ### Trening bez etapu SSL
@@ -226,8 +226,9 @@ Pomoc: `.\.venv\Scripts\python.exe code/train.py --help`.
 | Opcja | Domyślnie przy uruchomieniu CLI | Znaczenie |
 | --- | --- | --- |
 | `-h`, `--help` | — | Wyświetla pomoc i kończy działanie. |
-| `--data-loader` | `alyx_data:load_alyx_segments` | Funkcja odczytu danych w formacie `moduł:funkcja`. |
-| `--data-dir` | Wybór loadera | Katalog danych; dla Alyx katalog zawierający `players`. |
+| `datasets` | `["alyx"]` | Zbiory z `code/data/sources`; kilka jest łączonych. |
+| `data_dirs` | `{}` | Katalog surowych danych per zbiór; brak = domyślny katalog adaptera. |
+| `rebuild_data_cache` | `false` | Przelicza preprocessing, ignorując `cache/windows`. |
 | `--sampling-rate` | `130` | Docelowa częstotliwość w Hz; liczba całkowita. Alyx wymaga `>90`. |
 | `--window-seconds` | `4.0` | Dodatnia długość okna w sekundach. |
 | `--overlap` | `0.2` | Ułamek nakładania okien, `0 <= overlap < 1`. `0.2` oznacza 20%. |
@@ -398,41 +399,58 @@ datasetów bez sprawdzenia etykiet i liczby wyjść głowy SSL.
 
 ## 8. Podłączenie innego zbioru danych
 
-Utwórz np. `code/my_data.py` z funkcją:
+Pipeline danych (`code/data/`) ma trzy warstwy:
+
+| Warstwa | Plik | Odpowiedzialność |
+| --- | --- | --- |
+| Adapter | `code/data/sources/<nazwa>.py` | Odczyt surowego formatu i synchronizacja ECG/PPG; zwraca `Chunk`-i. |
+| Wspólny preprocessing | `code/data/preprocess.py` | Resampling, filtry, okna, odrzucenie płaskich okien, normalizacja. |
+| Cache i łączenie | `code/data/windows.py` | `cache/windows/<nazwa>_<hash>.npz`, konkatenacja kilku zbiorów. |
+
+Nowy zbiór wymaga tylko adaptera, np. `code/data/sources/my_data.py`:
 
 ```python
-def load_segments(data_dir, *, sampling_rate, window_seconds, overlap_ratio):
-    # Odczytaj i wyrównaj sygnały, wykonaj resampling i filtrację.
-    # Utwórz pary okien i znormalizuj każde z nich do [-1, 1].
-    # Zwróć przygotowane tablice opisane poniżej.
-    return ppg_segments, ecg_segments, subject_ids
+from pathlib import Path
+from data.sources.base import Chunk, Source
+
+def sessions(root):            # tania lista nagrań; zmiana unieważnia cache
+    return sorted(p.name for p in root.iterdir())
+
+def iter_chunks(root, fs):     # fs = docelowa częstotliwość (opcjonalna wskazówka)
+    for name in sessions(root):
+        ecg, ppg, native_fs = ...   # odczyt, synchronizacja, wycięcie luk/NaN
+        yield Chunk(subject=..., session=name, ecg=ecg, ppg=ppg, fs=native_fs)
+
+SOURCE = Source(default_root=lambda: Path("data/my-dataset"),
+                sessions=sessions, iter_chunks=iter_chunks)
 ```
 
-Kontrakt wyniku:
+i wpisu w `code/data/sources/__init__.py`: `SOURCES["my_data"] = my_data.SOURCE`.
 
-| Element | Wymagania |
+Kontrakt `Chunk`:
+
+| Pole | Wymagania |
 | --- | --- |
-| `ppg_segments` | Tablica `(N, T)`, skończone wartości w `[-1, 1]`. |
-| `ecg_segments` | Identyczny kształt; ten sam wiersz odpowiada temu samemu przedziałowi co PPG. |
-| `subject_ids` | Tablica `(N,)`, jeden identyfikator uczestnika na parę okien. |
-| `N` | Większe od zera. |
-| `T` | Co najmniej 16; do obecnego generatora wybierz wielokrotność 16. |
+| `ecg`, `ppg` | Tablice 1-D tej samej długości, zsynchronizowane, bez luk i NaN. |
+| `fs` | Częstotliwość obu sygnałów; jeśli różna od `sampling_rate`, preprocessing wykona resampling. |
+| `subject` | ID uczestnika (liczba lub napis), wspólne dla wszystkich jego nagrań. |
 
-`load_training_data` konwertuje sygnały do `float32` i sprawdza ich kształt,
-skończoność i zakres. Synchronizacja, filtrowanie i normalizacja należą do
-loadera. `data_dir` jest obiektem `Path` albo `None`, jeśli użytkownik go nie
-poda. ID mogą być liczbami lub napisami, spójnymi dla wszystkich sesji danego
-uczestnika. Minimum to trzech uczestników.
-
-Uruchomienie:
+Fragmenty krótsze niż 1204 próbki (po resamplingu) lub krótsze od okna są
+pomijane. Wybór zbiorów w konfiguracji YAML lub z linii poleceń:
 
 ```powershell
-.\.venv\Scripts\python.exe code/train.py --data-loader my_data:load_segments --data-dir data/my-dataset --sampling-rate 128 --window-seconds 4 --check-data
+.\.venv\Scripts\python.exe code/train.py --set "datasets=[alyx, my_data]" --set "data_dirs={my_data: D:/my-dataset}" --set check_data=true
 ```
 
-Po poprawnym sprawdzeniu usuń `--check-data`, aby rozpocząć trening.
-Ograniczenia filtrów loadera Alyx nie obowiązują automatycznie własnego
-loadera; nadal obowiązują ograniczenia architektury modelu.
+Przy kilku zbiorach okna są łączone, a ID uczestników mają postać
+`<zbiór>/<id>`, np. `held_out_subject: alyx/44`. Minimum to trzech uczestników.
+
+Pierwsze uruchomienie z danymi ustawieniami (`sampling_rate`,
+`window_seconds`, `overlap`, katalog) przetwarza surowe pliki i zapisuje
+cache; kolejne wczytują go w kilka sekund. Cache jest przebudowywany, gdy
+zmieni się lista nagrań, albo po `--set rebuild_data_cache=true`. Po zmianie
+kodu preprocessingu usuń `cache/windows/` lub zwiększ `CACHE_VERSION`
+w `code/data/windows.py`.
 
 ## 9. Wyniki, zapis wag i ewaluacja
 
@@ -487,12 +505,11 @@ Pozostałe pliki:
 
 | Plik | Zastosowanie |
 | --- | --- |
-| `code/alyx_data.py` | Odczyt i preprocessing Who is Alyx?. |
-| `code/signal_preprocessing.py` | Wspólne funkcje filtracji, resamplingu i segmentacji; loader Alyx używa interpolacji liniowej w swoim kodzie. |
+| `code/data/` | Pipeline danych: adaptery zbiorów, wspólny preprocessing, cache, podział uczestników, klasy `Dataset`. |
+| `code/signal_preprocessing.py` | Funkcje filtracji, resamplingu splajnem kubicznym i segmentacji używane przez `code/data/`. |
 | `code/self_supervised_transformation.py` | Transformacje ECG; samodzielne `main()` jest demonstracją na danych syntetycznych. |
 | `code/af_detection.py` | Odrębny eksperyment detekcji AF, z własnymi ustawieniami i przygotowaniem danych. |
 | `code/baseline_analysis.py` | Analiza linii bazowej rzeczywistego i wygenerowanego ECG. |
-| `code/data.py` | Starszy skrypt z własnymi ścieżkami i dodatkowymi zależnościami; nie jest wymagany przez obecny `train.py`. |
 
 ## 10. Testy i rozwiązywanie problemów
 
@@ -504,24 +521,24 @@ Pozostałe pliki:
 
 Testy korzystają z małych danych syntetycznych i tymczasowych katalogów.
 Sprawdzają m.in. odczyt czasu, indeksowane nagrania, zachowanie przerw,
-normalizację, podział uczestników, własny loader oraz krok uczenia SSL/GAN.
+normalizację, cache okien, łączenie zbiorów, podział uczestników oraz krok uczenia SSL/GAN.
 Nie wymagają pobranego pełnego zbioru Alyx.
 
 ### Typowe problemy
 
 | Objaw | Co sprawdzić lub zmienić |
 | --- | --- |
-| `Missing dataset directory` | Podaj w `--data-dir` katalog zawierający `players`; sprawdź domyślną lokalizację. |
+| `Missing dataset directory` | Podaj w `data_dirs` katalog zawierający `players`; sprawdź domyślną lokalizację. |
 | `No PPG.json / ECG.json pairs` | Sprawdź strukturę katalogów i pobierz JSON-y, jeśli masz tylko pliki `.dvc`. |
 | `No common signal interval` | ECG i PPG danej sesji nie mają wspólnego czasu; sprawdź daty i strefy czasowe. |
-| `No usable paired windows` | Sprawdź format czasu, wspólny przedział, przerwy i długość ciągłych fragmentów. Filtr wymaga minimum 1204 próbek; samo skrócenie okna tego nie zmieni. Dla Alyx używaj loadera obsługującego indeksy próbek. |
+| `no usable paired windows` | Sprawdź format czasu, wspólny przedział, przerwy i długość ciągłych fragmentów. Filtr wymaga minimum 1204 próbek; samo skrócenie okna tego nie zmieni. |
 | `At least three subjects...` | Zapewnij użyteczne pary okien dla co najmniej trzech uczestników. |
 | `No usable windows for held-out subject` | Wybierz ID obecny w danych po preprocessingu. |
 | Błąd rozmiarów `520` i `512` | Użyj np. `--sampling-rate 128 --window-seconds 4`, aby `T` dzieliło się przez 16. |
 | `Window exceeds model positional embedding capacity` | Skróć okno, zmniejsz częstotliwość docelową lub świadomie zmień pojemność embeddingów w konfiguracji. |
 | Brak pamięci CUDA | Zmniejsz `--batch-size`, np. do `2`; w razie potrzeby skróć okno, zachowując jego długość w próbkach podzielną przez 16. |
 | CUDA niedostępna | Sprawdź `torch.cuda.is_available()`, sterownik i instalację PyTorch; uruchom z `--device cpu`. |
-| Brak modułu przy `--data-loader` | Sprawdź zapis `moduł:funkcja` i dostępność modułu, np. jako pliku w `code/`. |
+| `Unknown dataset` | Zarejestruj adapter w `code/data/sources/__init__.py` i sprawdź nazwę w `datasets`. |
 | Brak pliku z wagami po treningu | Zapis nie jest automatyczny; dodaj go zgodnie z sekcją 9. |
 
 Do porównywania eksperymentów zapisuj ustawienia CLI, zmiany w konfiguracji

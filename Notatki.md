@@ -1,14 +1,7 @@
 ﻿## TODO
-- Zaimplementować dodatkowe metryki walidacyjne - 4 [Kuba]
-- Zmienić rodzaj upsamplowania PPG? zgodnie z ich publikacją
-- Stały zbiór testowy: z tego co zostało bierzemy jakiś % do treningu
-- Dodać zmianę głębokości encodera
-- Dodać uruchamianie wielu eksperymentów (wygodniej), z różnym data_fraction
+https://docs.google.com/document/d/1fiiL4DOnCN8WLSbW0wa_914JwptnmbwTQueajf95_vI/edit?tab=t.0
 
-### Pomysły co dalej
-- spróbować dodać inne dane
-
-## Co zrobiłem:
+## Co zrobiliśmy:
 - niektóre pliki nie miały rozszerzenia .py, poprawiłem
 - train.py pokazywał ładowanie danych jako losowe okna PPG/EKG, bez wczytywania ich znikąd
 - pobrałem dane who-is-alyx, zrobiłem ich wczytywanie, matchowanie i podział na okna z pokryciem 20%
@@ -22,6 +15,8 @@
 - dodałem zapisywanie najlepszego modelu po treningu
 - dodałem stałe wydzielanie konkretnej liczby osób do walidacji i testu, niezależnie od data_fraction
 - poprawiłem upsamplowanie PPG z liniowego na cubic spline
+- możliwość uruchomienia wielu eksperymentów
+- dopisanie nowych metryk ewaluacyjnych  
 
 ## Loss i metryki
 - W pierwszym etapie SSL jest cross entropy loss bo model przyporządkowuje transformację sygnału do typu transformacji 0/1.
