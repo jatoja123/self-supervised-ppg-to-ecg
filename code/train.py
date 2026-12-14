@@ -48,8 +48,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
-from data import (PairedPPGECGDataset, TransformationRecognitionDataset,
-                  load_training_data, split_indices)
+from data import (DEFAULT_DATASETS, PairedPPGECGDataset, TransformationRecognitionDataset,
+                  load_training_data, normalize_datasets, public_datasets)
 
 
 # ============================================================
@@ -136,10 +136,11 @@ class ModelConfig:
     early_stopping_patience: int = 12
 
     # data & dataset
-    # Names registered in code/data/sources/__init__.py; several are concatenated.
-    datasets: List[str] = field(default_factory=lambda: ["alyx"])
-    # Optional raw-data directory per dataset, e.g. {"alyx": "D:/who-is-alyx-2.1"}.
-    data_dirs: Dict[str, Union[Path, str]] = field(default_factory=dict)
+    # Datasets registered in code/data/sources/__init__.py with their roles:
+    #   split = subjects divided into train/validation/test (evaluation dataset),
+    #   train = whole dataset added to GAN training, ssl = used for SSL pretraining.
+    # Optional 'dir' overrides the raw-data directory. See code/data/roles.py.
+    datasets: Dict[str, dict] = field(default_factory=lambda: copy.deepcopy(DEFAULT_DATASETS))
     # Ignore cache/windows/*.npz and preprocess the raw files again.
     rebuild_data_cache: bool = False
     # Validation and test sets ALWAYS contain a fixed number of subjects,
@@ -181,10 +182,11 @@ class ModelConfig:
         if isinstance(self.betas, list):
             self.betas = tuple(self.betas)
 
-        if isinstance(self.datasets, str):
-            self.datasets = [self.datasets]
-        self.datasets = list(self.datasets)
-        self.data_dirs = {name: Path(path) for name, path in (self.data_dirs or {}).items()}
+        self.datasets = normalize_datasets(self.datasets)
+        has_ssl = any("ssl" in spec["use"] for spec in self.datasets.values())
+        if self.epochs_pretrain and not has_ssl:
+            raise ValueError("epochs_pretrain > 0 requires a dataset with the 'ssl' role "
+                             "(or set epochs_pretrain: 0)")
 
         # Obsługa dynamicznego przydzielania urządzenia
         if self.device == "auto":
@@ -307,7 +309,7 @@ def create_wandb_run(cfg: ModelConfig, run_dir: Path):
 
     # Avoid publishing local filesystem paths and subject identifiers as cloud metadata.
     run_config = _yaml_safe(asdict(cfg))
-    run_config.pop("data_dirs", None)
+    run_config["datasets"] = public_datasets(cfg.datasets)
     run_config.pop("held_out_subject", None)
 
     run = wandb.init(
@@ -1178,27 +1180,29 @@ def main(argv: Optional[List[str]] = None):
     set_seed(cfg.seed)
     try:
         print("Loading data")
-        ppg_segments, ecg_segments, subject_ids, split = load_training_data(
-            cfg.datasets, cfg.data_dirs, sampling_rate=cfg.sampling_rate,
+        data = load_training_data(
+            cfg.datasets, sampling_rate=cfg.sampling_rate,
             window_seconds=cfg.window_seconds, overlap=cfg.overlap,
             num_val_subjects=cfg.num_val_subjects, num_test_subjects=cfg.num_test_subjects,
             data_fraction=cfg.data_fraction, seed=cfg.seed,
             held_out_subject=cfg.held_out_subject, rebuild=cfg.rebuild_data_cache)
-        window_size = ppg_segments.shape[1]
+        window_size = data.window_size
         if window_size + 1 > cfg.disc_max_tokens:
             raise ValueError("Window exceeds discriminator positional embedding capacity")
         check_unet_window(window_size, cfg.num_unet_layers, cfg.max_tokens)
-        final_train_idx, val_idx, test_idx = split_indices(subject_ids, split)
     except (FileNotFoundError, ValueError) as exc:
         raise RuntimeError(f"Data loading or splitting failed: {exc}") from exc
-    for name, indices in (("train", final_train_idx), ("validation", val_idx), ("test", test_idx)):
-        print(f"{name}: {len(indices)} windows, subjects {np.unique(subject_ids[indices]).tolist()}")
+    for stage, parts in data.sources.items():
+        for name, description in parts.items():
+            print(f"{stage}: {name} -> {description}")
+    for name, subjects in (("validation", data.split["validation"]), ("test", data.split["test"])):
+        print(f"{name} subjects: {subjects}")
     if cfg.check_data:
         return
 
-    train_dataset = PairedPPGECGDataset(ppg_segments[final_train_idx], ecg_segments[final_train_idx])
-    val_dataset = PairedPPGECGDataset(ppg_segments[val_idx], ecg_segments[val_idx])
-    test_dataset = PairedPPGECGDataset(ppg_segments[test_idx], ecg_segments[test_idx])
+    train_dataset = PairedPPGECGDataset(data.train.ppg, data.train.ecg)
+    val_dataset = PairedPPGECGDataset(data.validation.ppg, data.validation.ecg)
+    test_dataset = PairedPPGECGDataset(data.test.ppg, data.test.ecg)
 
     train_loader = DataLoader(train_dataset, batch_size=cfg.batch_size, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=cfg.batch_size, shuffle=False)
@@ -1211,30 +1215,28 @@ def main(argv: Optional[List[str]] = None):
         wandb_run = create_wandb_run(cfg, run_dir)
         if wandb_run is not None:
             wandb_run.log({
-                "data/train_windows": len(train_dataset),
-                "data/validation_windows": len(val_dataset),
-                "data/test_windows": len(test_dataset),
-                "data/train_subjects": len(np.unique(subject_ids[final_train_idx])),
-                "data/validation_subjects": len(np.unique(subject_ids[val_idx])),
-                "data/test_subjects": len(np.unique(subject_ids[test_idx])),
+                "data/train_windows": len(data.train),
+                "data/validation_windows": len(data.validation),
+                "data/test_windows": len(data.test),
+                "data/ssl_windows": len(data.ssl_train_ecg),
+                "data/train_subjects": len(np.unique(data.train.subjects.astype(str))),
+                "data/validation_subjects": len(data.split["validation"]),
+                "data/test_subjects": len(data.split["test"]),
             })
 
         # --------------------------------------------------------
-        # Self-supervised pretraining on training players only
+        # Self-supervised pretraining on the 'ssl' datasets
+        # (never on validation/test subjects)
         # --------------------------------------------------------
-        ssl_train = TransformationRecognitionDataset(ecg_segments[final_train_idx], seed=cfg.seed)
-        ssl_val = TransformationRecognitionDataset(ecg_segments[val_idx], seed=cfg.seed + 1)
-
-        ssl_train_loader = DataLoader(ssl_train, batch_size=cfg.batch_size, shuffle=True)
-        ssl_val_loader = DataLoader(ssl_val, batch_size=cfg.batch_size, shuffle=False)
-
         pretrained_discriminator = ECGTransformerDiscriminator(cfg)
         if cfg.epochs_pretrain:
-            print("= Self-supervised pretraining on training players only")
+            print(f"= Self-supervised pretraining on {len(data.ssl_train_ecg)} ECG windows")
+            ssl_train = TransformationRecognitionDataset(data.ssl_train_ecg, seed=cfg.seed)
+            ssl_val = TransformationRecognitionDataset(data.ssl_val_ecg, seed=cfg.seed + 1)
             pretrained_discriminator = train_ssl_pretraining(
                 discriminator=pretrained_discriminator,
-                train_loader=ssl_train_loader,
-                val_loader=ssl_val_loader,
+                train_loader=DataLoader(ssl_train, batch_size=cfg.batch_size, shuffle=True),
+                val_loader=DataLoader(ssl_val, batch_size=cfg.batch_size, shuffle=False),
                 cfg=cfg,
                 wandb_run=wandb_run,
             )

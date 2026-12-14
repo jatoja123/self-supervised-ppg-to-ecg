@@ -2,7 +2,8 @@
 
 The first run for a given (dataset, directory, sampling rate, window, overlap)
 reads the raw files, preprocesses them and saves
-cache/windows/<dataset>_<hash>.npz. Later runs load that file in seconds.
+cache/windows/<dataset>_<hash>.npz (one file per dataset, independent of the
+role the dataset plays in training). Later runs load that file in seconds.
 The cache is rebuilt automatically when the list of recordings changes, or
 when rebuild=True. Bump CACHE_VERSION after changing preprocessing code.
 """
@@ -14,7 +15,7 @@ import json
 import os
 import time
 from pathlib import Path
-from typing import Dict, Optional, Sequence, Tuple, Union
+from typing import Optional, Tuple, Union
 
 import numpy as np
 
@@ -86,27 +87,3 @@ def load_source(name: str, root: Optional[Union[str, Path]] = None, *, sampling_
           f"{time.perf_counter() - started:.0f}s; saved {path}")
     return ppg, ecg, subjects
 
-
-def load_windows(datasets: Sequence[str], data_dirs: Optional[Dict[str, Union[str, Path]]] = None,
-                 *, sampling_rate: int, window_seconds: float, overlap: float,
-                 rebuild: bool = False) -> Arrays:
-    """Concatenate the windows of several datasets.
-
-    With more than one dataset, subject IDs become '<dataset>/<id>' so people
-    from different datasets never share an ID.
-    """
-    if not datasets or len(set(datasets)) != len(datasets):
-        raise ValueError(f"Select at least one dataset, each once (got {list(datasets)})")
-    data_dirs = data_dirs or {}
-    unknown = sorted(set(data_dirs) - set(datasets))
-    if unknown:
-        raise ValueError(f"data_dirs given for unselected datasets: {unknown}")
-    parts = [(name, load_source(name, data_dirs.get(name), sampling_rate=sampling_rate,
-                                window_seconds=window_seconds, overlap=overlap, rebuild=rebuild))
-             for name in datasets]
-    if len(parts) == 1:
-        return parts[0][1]
-    ppg = np.concatenate([p for _, (p, _, _) in parts])
-    ecg = np.concatenate([e for _, (_, e, _) in parts])
-    subjects = np.concatenate([[f"{name}/{s}" for s in ids] for name, (_, _, ids) in parts])
-    return ppg, ecg, subjects

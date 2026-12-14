@@ -58,8 +58,9 @@ n_critic: 1                        # Aktualizacje krytyka na krok generatora
 early_stopping_patience: 10        # Epoki bez poprawy przed zatrzymaniem
 
 # data & dataset
-datasets: ["alyx"]                 # Zbiory z code/data/sources (kilka = konkatenacja)
-data_dirs: {}                      # Katalog surowych danych per zbiór, np. {alyx: D:/who-is-alyx-2.1}
+datasets:                          # Zbiory z code/data/sources i ich role (code/data/roles.py):
+  alyx: {use: [split, ssl]}        #   split = osoby dzielone na train/val/test, ssl = pretrening SSL,
+                                   #   train = cały zbiór dodany do treningu GAN; opcjonalnie dir: <ścieżka>
 rebuild_data_cache: false          # true = zignoruj cache/windows i przelicz preprocessing
 window_seconds: 8.0                # 1040 próbek = 16 * 65, więc num_unet_layers <= 4
 overlap: 0.2                       # Nakładanie okien (20%)

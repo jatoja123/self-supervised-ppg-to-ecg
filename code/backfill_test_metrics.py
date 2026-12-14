@@ -18,7 +18,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from eval import evaluate_dataset
-from data import PairedPPGECGDataset, load_training_data, split_indices
+from data import PairedPPGECGDataset, load_training_data, normalize_datasets, public_datasets
 from train import ModelConfig, PPGtoECGGenerator, set_seed
 
 
@@ -125,6 +125,8 @@ def matches_wandb_config(run, cfg):
     for key in CHECK_CONFIG:
         remote = run.config.get(key, getattr(ModelConfig(), key))
         local = getattr(cfg, key)
+        if key == "datasets":  # W&B stores roles only, without local directories
+            remote, local = public_datasets(normalize_datasets(remote)), public_datasets(local)
         if remote != local:
             return False, f"{key}: W&B={remote!r}, checkpoint={local!r}"
     return True, ""
@@ -132,21 +134,19 @@ def matches_wandb_config(run, cfg):
 
 def evaluate_checkpoint(checkpoint, cfg, device):
     set_seed(cfg.seed)
-    # Current train.py returns four values, including the original
-    # subject-level split. Reuse it rather than drawing a new test set.
-    ppg, ecg, subject_ids, split = load_training_data(
-        cfg.datasets, cfg.data_dirs, sampling_rate=cfg.sampling_rate,
+    # Reuse the original subject-level split rather than drawing a new test set.
+    test = load_training_data(
+        cfg.datasets, sampling_rate=cfg.sampling_rate,
         window_seconds=cfg.window_seconds, overlap=cfg.overlap,
         num_val_subjects=cfg.num_val_subjects,
         num_test_subjects=cfg.num_test_subjects,
         data_fraction=cfg.data_fraction, seed=cfg.seed,
         held_out_subject=cfg.held_out_subject,
-    )
-    _, _, test_indices = split_indices(subject_ids, split)
-    if not len(test_indices):
+    ).test
+    if not len(test):
         raise ValueError("Empty held-out test split")
-    print(f"  Test: {len(test_indices)} windows; subjects={np.unique(subject_ids[test_indices]).tolist()}")
-    loader = DataLoader(PairedPPGECGDataset(ppg[test_indices], ecg[test_indices]),
+    print(f"  Test: {len(test)} windows; subjects={np.unique(test.subjects).tolist()}")
+    loader = DataLoader(PairedPPGECGDataset(test.ppg, test.ecg),
                         batch_size=cfg.batch_size, shuffle=False)
     model = PPGtoECGGenerator(cfg).to(device)
     model.load_state_dict(checkpoint["generator_state_dict"], strict=True)
@@ -155,8 +155,8 @@ def evaluate_checkpoint(checkpoint, cfg, device):
     with torch.inference_mode():
         for batch_ppg, _ in loader:
             generated.append(model(batch_ppg.to(device)).cpu().numpy()[:, 0, :])
-    _, summary = evaluate_dataset(ecg[test_indices], np.concatenate(generated),
-                                  fs=cfg.sampling_rate, ppg_segments=ppg[test_indices])
+    _, summary = evaluate_dataset(test.ecg, np.concatenate(generated),
+                                  fs=cfg.sampling_rate, ppg_segments=test.ppg)
     return summary
 
 

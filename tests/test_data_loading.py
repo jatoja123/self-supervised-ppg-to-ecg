@@ -11,7 +11,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code"))
 import train
 import data.windows
-from data import load_training_data, plan_subject_split, split_indices
+from data import load_training_data, normalize_datasets, plan_subject_split, split_indices
 from data.sources import SOURCES, Chunk, Source
 
 CONFIG = Path(__file__).resolve().parents[1] / "configs" / "lite.yaml"
@@ -53,9 +53,14 @@ class DataLoadingTests(unittest.TestCase):
         self.addCleanup(sources.stop)
         self.kwargs = dict(sampling_rate=130, window_seconds=8.0, overlap=0.2)
 
-    def load(self, datasets=("fake",), **kwargs):
+    def load(self, name="fake", **kwargs):
         with contextlib.redirect_stdout(io.StringIO()):
-            return data.windows.load_windows(list(datasets), **{**self.kwargs, **kwargs})
+            return data.windows.load_source(name, **{**self.kwargs, **kwargs})
+
+    def training_data(self, datasets, **kwargs):
+        kwargs = {"num_val_subjects": 1, "num_test_subjects": 1, **self.kwargs, **kwargs}
+        with contextlib.redirect_stdout(io.StringIO()):
+            return load_training_data(datasets, **kwargs)
 
     def test_shared_preprocessing_resamples_windows_and_normalizes(self):
         ppg, ecg, subjects = self.load()
@@ -88,31 +93,55 @@ class DataLoadingTests(unittest.TestCase):
         self.assertEqual(ppg.shape[1], 520)
         self.assertEqual(self.fake.reads, 2)
 
-    def test_several_datasets_get_prefixed_subject_ids(self):
+    def test_rejects_unknown_dataset_and_bad_settings(self):
+        for name, kwargs in (("missing", {}), ("fake", {"sampling_rate": 64}),
+                             ("fake", {"overlap": 1.0})):
+            with self.subTest(name=name, kwargs=kwargs), self.assertRaises(ValueError):
+                self.load(name, **kwargs)
+
+    def test_dataset_roles_are_validated(self):
+        self.assertEqual(normalize_datasets({"a": {"use": ["ssl", "split"], "dir": "x"}}),
+                         {"a": {"use": ["split", "ssl"], "dir": "x"}})
+        for bad in ({}, ["fake"], {"a": {"use": []}}, {"a": {"use": ["test"]}},
+                    {"a": {"use": ["split", "split"]}}, {"a": {"use": ["split", "train"]}},
+                    {"a": {"use": ["split"], "path": "x"}}, {"a": {"use": ["train", "ssl"]}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                normalize_datasets(bad)
+
+    def test_split_dataset_is_divided_by_subject(self):
+        result = self.training_data({"fake": {"use": ["split", "ssl"]}}, held_out_subject="c")
+        self.assertEqual(result.split["test"], ["c"])
+        self.assertEqual(set(result.test.subjects), {"c"})
+        sets = [set(result.train.subjects), set(result.validation.subjects), {"c"}]
+        self.assertFalse(sets[0] & sets[1] or sets[0] & sets[2] or sets[1] & sets[2])
+        # SSL uses only training subjects of the split dataset.
+        self.assertEqual(len(result.ssl_train_ecg), len(result.train))
+        np.testing.assert_array_equal(result.ssl_val_ecg, result.validation.ecg)
+
+    def test_train_and_ssl_datasets_never_reach_validation_or_test(self):
+        extra = FakeSource(subjects=("x", "y"))
+        ssl_only = FakeSource(subjects=("s",))
+        with patch.dict(SOURCES, {"extra": extra.as_source(), "sslonly": ssl_only.as_source()}):
+            result = self.training_data({"fake": {"use": ["split"]},
+                                         "extra": {"use": ["train", "ssl"]},
+                                         "sslonly": {"use": ["ssl"]}}, held_out_subject="c")
+        train_subjects = set(result.train.subjects)
+        self.assertTrue({"extra/x", "extra/y"} <= train_subjects)
+        self.assertNotIn("sslonly/s", train_subjects)
+        # Split dataset keeps plain IDs; validation/test come only from it.
+        self.assertEqual(set(result.test.subjects), {"c"})
+        self.assertTrue(set(result.validation.subjects) <= {"a", "b", "d"})
+        # SSL: whole extra + sslonly datasets, nothing from the split dataset.
+        per_subject = len(self.load()[0]) // 4
+        self.assertEqual(len(result.ssl_train_ecg), 3 * per_subject)
+
+    def test_several_split_datasets_share_one_prefixed_split(self):
         other = FakeSource(subjects=("a", "x"))
         with patch.dict(SOURCES, {"other": other.as_source()}):
-            ppg, ecg, subjects = self.load(datasets=("fake", "other"))
-        self.assertEqual(len(ppg), len(subjects))
-        self.assertIn("fake/a", set(subjects))
-        self.assertIn("other/a", set(subjects))
-
-    def test_rejects_unknown_or_duplicate_datasets_and_bad_settings(self):
-        for datasets, kwargs in ((["missing"], {}), (["fake", "fake"], {}), ([], {}),
-                                 (["fake"], {"sampling_rate": 64}),
-                                 (["fake"], {"overlap": 1.0})):
-            with self.subTest(datasets=datasets, kwargs=kwargs), self.assertRaises(ValueError):
-                self.load(datasets, **kwargs)
-
-    def test_training_data_is_split_by_subject(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            ppg, ecg, subjects, split = load_training_data(
-                ["fake"], **self.kwargs, num_val_subjects=1, num_test_subjects=1,
-                held_out_subject="c")
-        self.assertEqual(split["test"], ["c"])
-        train_idx, val_idx, test_idx = split_indices(subjects, split)
-        self.assertEqual(set(subjects[test_idx]), {"c"})
-        sets = [set(subjects[i]) for i in (train_idx, val_idx, test_idx)]
-        self.assertFalse(sets[0] & sets[1] or sets[0] & sets[2] or sets[1] & sets[2])
+            result = self.training_data({"fake": {"use": ["split"]}, "other": {"use": ["split"]}},
+                                        held_out_subject="other/a")
+        self.assertEqual(set(result.test.subjects), {"other/a"})
+        self.assertIn("fake/a", set(result.train.subjects) | set(result.validation.subjects))
 
     def test_data_fraction_keeps_validation_and_test_fixed(self):
         subjects = list(range(1, 31))
@@ -134,11 +163,11 @@ class DataLoadingTests(unittest.TestCase):
 
     def test_train_cli_check_data_with_another_dataset(self):
         with contextlib.redirect_stdout(io.StringIO()) as output:
-            train.main(["--config", str(CONFIG), "--set", "datasets=[fake]",
+            train.main(["--config", str(CONFIG), "--set", "datasets={fake: {use: [split]}}",
                         "--set", "num_val_subjects=1", "--set", "num_test_subjects=1",
                         "--set", "held_out_subject=d", "--set", "data_fraction=1.0",
                         "--set", "check_data=true"])
-        self.assertIn("subjects ['d']", output.getvalue())
+        self.assertIn("test subjects: ['d']", output.getvalue())
         self.assertIn("train:", output.getvalue())
 
 

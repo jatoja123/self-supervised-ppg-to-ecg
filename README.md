@@ -35,7 +35,7 @@ The pipeline lives in `code/data/`:
 raw files --[adapter: code/data/sources/<name>.py]--> synchronized chunks
           --[code/data/preprocess.py]--> filtered, normalized windows
           --[code/data/windows.py]--> cache/windows/<name>_<hash>.npz
-          --[code/data/splits.py]--> subject-level train/validation/test
+          --[code/data/roles.py + splits.py]--> data of every stage (SSL, train, val, test)
           --[code/data/datasets.py]--> torch Dataset
 ```
 
@@ -120,16 +120,26 @@ SOURCE = Source(default_root=lambda: Path("data/my-dataset"),
 ```
 
 register it in `code/data/sources/__init__.py` (`SOURCES["my_data"] = my_data.SOURCE`)
-and select it in the YAML config or on the command line:
+and select it in the YAML config with its roles:
 
-```powershell
-.\.venv\Scripts\python.exe code/train.py --set "datasets=[alyx, my_data]" --set "data_dirs={my_data: D:/my-dataset}"
+```yaml
+datasets:
+  alyx:    {use: [split]}
+  my_data: {use: [ssl, train], dir: D:/my-dataset}   # dir is optional
 ```
 
-With several datasets their windows are concatenated and subject IDs become
-`<dataset>/<id>` (e.g. `held_out_subject: alyx/44`). IDs can be integers or
-strings; give every chunk of the same participant the same ID. The split keeps
-each participant in a single split. SSL uses the training ECG windows.
+| Role | Meaning |
+| --- | --- |
+| `split` | Evaluation dataset: its subjects are divided into train / validation / test (`num_*_subjects`, `data_fraction`, `held_out_subject` apply only here). |
+| `train` | The whole dataset is added to GAN training; never used for validation or test. |
+| `ssl` | The whole dataset is used for SSL pretraining; for a `split` dataset only its training subjects. |
+
+SSL validation uses the validation subjects of the `split` dataset. The default
+is `alyx: {use: [split, ssl]}`. The setup of the paper is
+`alyx: [split]` plus `[ssl, train]` for BIDMC, CAPNO and WESAD.
+With one `split` dataset its subject IDs stay unchanged (`held_out_subject: 44`);
+other datasets, or several `split` datasets, use `<dataset>/<id>`.
+On the command line: `--set "datasets={alyx: {use: [split]}, my_data: {use: [ssl, train]}}"`.
 
 
 

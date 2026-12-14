@@ -83,7 +83,7 @@ sterownik i dystrybucję PyTorch odpowiednią do swojej karty.
 
 Adapter `alyx` (`code/data/sources/alyx.py`) szuka danych najpierw w
 `data/who-is-alyx`, jeśli taki katalog istnieje, a w przeciwnym razie w
-`data/who-is-alyx-2.1`. Ścieżkę można wskazać przez `data_dirs: {alyx: ...}`.
+`data/who-is-alyx-2.1`. Ścieżkę można wskazać przez `datasets: {alyx: {use: [...], dir: ...}}`.
 
 ```text
 data/
@@ -101,7 +101,7 @@ data/
             └── ...
 ```
 
-`data_dirs.alyx` wskazuje katalog zawierający `players` (albo sam `players`).
+`dir` zbioru alyx wskazuje katalog zawierający `players` (albo sam `players`).
 Identyfikatory uczestników Alyx to liczby całkowite z nazw folderów. Do podziału train/validation/test potrzeba co najmniej trzech
 uczestników z użytecznymi parami sygnałów.
 
@@ -210,7 +210,7 @@ być czasochłonne. Szybkie testy techniczne opisano w sekcji 10.
 ### Własna ścieżka i wybrany uczestnik testowy
 
 ```powershell
-.\.venv\Scripts\python.exe code/train.py --set "data_dirs={alyx: D:/datasets/who-is-alyx-2.1}" --set held_out_subject=44
+.\.venv\Scripts\python.exe code/train.py --set "datasets={alyx: {use: [split, ssl], dir: D:/datasets/who-is-alyx-2.1}}" --set held_out_subject=44
 ```
 
 ### Trening bez etapu SSL
@@ -226,8 +226,7 @@ Pomoc: `.\.venv\Scripts\python.exe code/train.py --help`.
 | Opcja | Domyślnie przy uruchomieniu CLI | Znaczenie |
 | --- | --- | --- |
 | `-h`, `--help` | — | Wyświetla pomoc i kończy działanie. |
-| `datasets` | `["alyx"]` | Zbiory z `code/data/sources`; kilka jest łączonych. |
-| `data_dirs` | `{}` | Katalog surowych danych per zbiór; brak = domyślny katalog adaptera. |
+| `datasets` | `{alyx: {use: [split, ssl]}}` | Zbiory z `code/data/sources`, ich role (`split`, `train`, `ssl`) i opcjonalny katalog `dir`; patrz rozdz. 8. |
 | `rebuild_data_cache` | `false` | Przelicza preprocessing, ignorując `cache/windows`. |
 | `--sampling-rate` | `130` | Docelowa częstotliwość w Hz; liczba całkowita. Alyx wymaga `>90`. |
 | `--window-seconds` | `4.0` | Dodatnia długość okna w sekundach. |
@@ -405,7 +404,8 @@ Pipeline danych (`code/data/`) ma trzy warstwy:
 | --- | --- | --- |
 | Adapter | `code/data/sources/<nazwa>.py` | Odczyt surowego formatu i synchronizacja ECG/PPG; zwraca `Chunk`-i. |
 | Wspólny preprocessing | `code/data/preprocess.py` | Resampling, filtry, okna, odrzucenie płaskich okien, normalizacja. |
-| Cache i łączenie | `code/data/windows.py` | `cache/windows/<nazwa>_<hash>.npz`, konkatenacja kilku zbiorów. |
+| Cache | `code/data/windows.py` | `cache/windows/<nazwa>_<hash>.npz`, jeden plik na zbiór. |
+| Role i podział | `code/data/roles.py`, `splits.py` | Składa dane etapów SSL, treningu, walidacji i testu. |
 
 Nowy zbiór wymaga tylko adaptera, np. `code/data/sources/my_data.py`:
 
@@ -436,14 +436,34 @@ Kontrakt `Chunk`:
 | `subject` | ID uczestnika (liczba lub napis), wspólne dla wszystkich jego nagrań. |
 
 Fragmenty krótsze niż 1204 próbki (po resamplingu) lub krótsze od okna są
-pomijane. Wybór zbiorów w konfiguracji YAML lub z linii poleceń:
+pomijane.
 
-```powershell
-.\.venv\Scripts\python.exe code/train.py --set "datasets=[alyx, my_data]" --set "data_dirs={my_data: D:/my-dataset}" --set check_data=true
+### Role zbiorów
+
+Każdy zbiór w configu ma listę ról `use`:
+
+| Rola | Znaczenie |
+| --- | --- |
+| `split` | Zbiór oceny: jego osoby są dzielone na train/val/test. `num_test_subjects`, `num_val_subjects`, `data_fraction` i `held_out_subject` działają tylko na nim. Walidacja i test pochodzą wyłącznie stąd. |
+| `train` | Cały zbiór trafia do treningu GAN-a; nigdy do walidacji ani testu. Nie łączy się z `split`. |
+| `ssl` | Cały zbiór trafia do pretreningu SSL; dla zbioru `split` tylko jego osoby treningowe. |
+
+```yaml
+datasets:
+  alyx:    {use: [split]}                              # ocena modelu
+  my_data: {use: [ssl, train], dir: D:/my-dataset}     # pretrening + dodatkowy trening
 ```
 
-Przy kilku zbiorach okna są łączone, a ID uczestników mają postać
-`<zbiór>/<id>`, np. `held_out_subject: alyx/44`. Minimum to trzech uczestników.
+Walidacja SSL używa osób walidacyjnych zbioru `split`. Domyślnie
+`alyx: {use: [split, ssl]}`. Konfiguracja z publikacji to `alyx: [split]`
+oraz `[ssl, train]` dla BIDMC, CAPNO i WESAD. Przy jednym zbiorze `split` ID
+osób pozostają bez zmian (`held_out_subject: 44`); pozostałe zbiory (lub kilka
+zbiorów `split`) mają ID `<zbiór>/<id>`. `epochs_pretrain > 0` wymaga zbioru
+z rolą `ssl`. Minimum to trzech osób w zbiorze `split`.
+
+```powershell
+.\.venv\Scripts\python.exe code/train.py --set "datasets={alyx: {use: [split]}, my_data: {use: [ssl, train]}}" --set check_data=true
+```
 
 Pierwsze uruchomienie z danymi ustawieniami (`sampling_rate`,
 `window_seconds`, `overlap`, katalog) przetwarza surowe pliki i zapisuje
@@ -528,7 +548,7 @@ Nie wymagają pobranego pełnego zbioru Alyx.
 
 | Objaw | Co sprawdzić lub zmienić |
 | --- | --- |
-| `Missing dataset directory` | Podaj w `data_dirs` katalog zawierający `players`; sprawdź domyślną lokalizację. |
+| `Missing dataset directory` | Podaj w `dir` zbioru katalog zawierający `players`; sprawdź domyślną lokalizację. |
 | `No PPG.json / ECG.json pairs` | Sprawdź strukturę katalogów i pobierz JSON-y, jeśli masz tylko pliki `.dvc`. |
 | `No common signal interval` | ECG i PPG danej sesji nie mają wspólnego czasu; sprawdź daty i strefy czasowe. |
 | `no usable paired windows` | Sprawdź format czasu, wspólny przedział, przerwy i długość ciągłych fragmentów. Filtr wymaga minimum 1204 próbek; samo skrócenie okna tego nie zmieni. |
