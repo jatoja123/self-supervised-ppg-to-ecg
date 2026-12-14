@@ -1,0 +1,265 @@
+W&B logging: online | project=ppg-to-ecg | run=ppg_to_ecg_gan_lite_2026-11-17_22-18-26
+W&B dashboard: https://forge.coreweave.com/wandb/hyopplo-hoplo-lab/ppg-to-ecg/runs/fa3ed8cb
+= Self-supervised pretraining on training players only
+[SSL] Epoch 001 | Train Loss: 0.7984 | Train Acc: 0.6852 | Val Loss: 0.3376 | Val Acc: 0.8552
+[SSL] Epoch 002 | Train Loss: 0.4821 | Train Acc: 0.8129 | Val Loss: 0.2391 | Val Acc: 0.9155
+[SSL] Epoch 003 | Train Loss: 0.4090 | Train Acc: 0.8458 | Val Loss: 0.2297 | Val Acc: 0.9192
+[SSL] Epoch 004 | Train Loss: 0.3660 | Train Acc: 0.8655 | Val Loss: 0.2251 | Val Acc: 0.9175
+[SSL] Epoch 005 | Train Loss: 0.3367 | Train Acc: 0.8784 | Val Loss: 0.1727 | Val Acc: 0.9380
+[SSL] Epoch 006 | Train Loss: 0.3226 | Train Acc: 0.8858 | Val Loss: 0.1652 | Val Acc: 0.9440
+[SSL] Epoch 007 | Train Loss: 0.3081 | Train Acc: 0.8916 | Val Loss: 0.1404 | Val Acc: 0.9561
+[SSL] Epoch 008 | Train Loss: 0.2999 | Train Acc: 0.8955 | Val Loss: 0.1289 | Val Acc: 0.9581
+[SSL] Epoch 009 | Train Loss: 0.2939 | Train Acc: 0.8995 | Val Loss: 0.1310 | Val Acc: 0.9587
+[SSL] Epoch 010 | Train Loss: 0.2895 | Train Acc: 0.9008 | Val Loss: 0.1406 | Val Acc: 0.9556
+[SSL] Epoch 011 | Train Loss: 0.2872 | Train Acc: 0.9025 | Val Loss: 0.1183 | Val Acc: 0.9627
+[SSL] Epoch 012 | Train Loss: 0.2788 | Train Acc: 0.9056 | Val Loss: 0.1163 | Val Acc: 0.9600
+[SSL] Epoch 013 | Train Loss: 0.2677 | Train Acc: 0.9079 | Val Loss: 0.1698 | Val Acc: 0.9415
+[SSL] Epoch 014 | Train Loss: 0.2622 | Train Acc: 0.9110 | Val Loss: 0.1203 | Val Acc: 0.9599
+[SSL] Epoch 015 | Train Loss: 0.2602 | Train Acc: 0.9111 | Val Loss: 0.1445 | Val Acc: 0.9566
+[SSL] Epoch 016 | Train Loss: 0.2567 | Train Acc: 0.9138 | Val Loss: 0.1228 | Val Acc: 0.9614
+[SSL] Epoch 017 | Train Loss: 0.2540 | Train Acc: 0.9146 | Val Loss: 0.1730 | Val Acc: 0.9544
+[SSL] Epoch 018 | Train Loss: 0.2524 | Train Acc: 0.9153 | Val Loss: 0.1250 | Val Acc: 0.9581
+[SSL] Epoch 019 | Train Loss: 0.2517 | Train Acc: 0.9178 | Val Loss: 0.1203 | Val Acc: 0.9610
+[SSL] Epoch 020 | Train Loss: 0.2502 | Train Acc: 0.9181 | Val Loss: 0.1412 | Val Acc: 0.9567
+[SSL] Epoch 021 | Train Loss: 0.2475 | Train Acc: 0.9199 | Val Loss: 0.1856 | Val Acc: 0.9442
+[SSL] Epoch 022 | Train Loss: 0.2456 | Train Acc: 0.9199 | Val Loss: 0.1509 | Val Acc: 0.9526
+[SSL] Epoch 023 | Train Loss: 0.2409 | Train Acc: 0.9227 | Val Loss: 0.1468 | Val Acc: 0.9532
+[SSL] Epoch 024 | Train Loss: 0.2363 | Train Acc: 0.9243 | Val Loss: 0.1906 | Val Acc: 0.9488
+[SSL] Epoch 025 | Train Loss: 0.2347 | Train Acc: 0.9249 | Val Loss: 0.2041 | Val Acc: 0.9434
+[SSL] Epoch 026 | Train Loss: 0.2323 | Train Acc: 0.9270 | Val Loss: 0.3397 | Val Acc: 0.9289
+[SSL] Epoch 027 | Train Loss: 0.2288 | Train Acc: 0.9278 | Val Loss: 0.1326 | Val Acc: 0.9571
+[SSL] Epoch 028 | Train Loss: 0.2283 | Train Acc: 0.9272 | Val Loss: 0.3330 | Val Acc: 0.9273
+[SSL] Epoch 029 | Train Loss: 0.2311 | Train Acc: 0.9276 | Val Loss: 0.2430 | Val Acc: 0.9356
+[SSL] Epoch 030 | Train Loss: 0.2291 | Train Acc: 0.9292 | Val Loss: 0.2191 | Val Acc: 0.9439
+[SSL] Epoch 031 | Train Loss: 0.2320 | Train Acc: 0.9274 | Val Loss: 0.2752 | Val Acc: 0.9301
+[SSL] Epoch 032 | Train Loss: 0.2253 | Train Acc: 0.9292 | Val Loss: 0.1898 | Val Acc: 0.9545
+[SSL] Epoch 033 | Train Loss: 0.2245 | Train Acc: 0.9288 | Val Loss: 0.2408 | Val Acc: 0.9287
+[SSL] Epoch 034 | Train Loss: 0.2268 | Train Acc: 0.9293 | Val Loss: 0.1465 | Val Acc: 0.9555
+[SSL] Epoch 035 | Train Loss: 0.2230 | Train Acc: 0.9303 | Val Loss: 0.3350 | Val Acc: 0.9188
+[SSL] Epoch 036 | Train Loss: 0.2226 | Train Acc: 0.9308 | Val Loss: 0.1444 | Val Acc: 0.9555
+[SSL] Epoch 037 | Train Loss: 0.2232 | Train Acc: 0.9297 | Val Loss: 0.1157 | Val Acc: 0.9610
+[SSL] Epoch 038 | Train Loss: 0.2206 | Train Acc: 0.9312 | Val Loss: 0.1316 | Val Acc: 0.9586
+[SSL] Epoch 039 | Train Loss: 0.2233 | Train Acc: 0.9305 | Val Loss: 0.1185 | Val Acc: 0.9595
+[SSL] Epoch 040 | Train Loss: 0.2257 | Train Acc: 0.9307 | Val Loss: 0.1708 | Val Acc: 0.9461
+[SSL] Epoch 041 | Train Loss: 0.2244 | Train Acc: 0.9303 | Val Loss: 0.2812 | Val Acc: 0.9282
+[SSL] Epoch 042 | Train Loss: 0.2290 | Train Acc: 0.9292 | Val Loss: 0.2216 | Val Acc: 0.9408
+[SSL] Epoch 043 | Train Loss: 0.2258 | Train Acc: 0.9305 | Val Loss: 0.4267 | Val Acc: 0.9159
+[SSL] Epoch 044 | Train Loss: 0.2261 | Train Acc: 0.9302 | Val Loss: 0.5039 | Val Acc: 0.9096
+[SSL] Epoch 045 | Train Loss: 0.2314 | Train Acc: 0.9289 | Val Loss: 0.1309 | Val Acc: 0.9525
+[SSL] Epoch 046 | Train Loss: 0.2298 | Train Acc: 0.9286 | Val Loss: 0.5164 | Val Acc: 0.9114
+[SSL] Epoch 047 | Train Loss: 0.2330 | Train Acc: 0.9283 | Val Loss: 0.5973 | Val Acc: 0.9119
+[SSL] Epoch 048 | Train Loss: 0.2337 | Train Acc: 0.9275 | Val Loss: 0.2992 | Val Acc: 0.9358
+[SSL] Epoch 049 | Train Loss: 0.2351 | Train Acc: 0.9282 | Val Loss: 0.3932 | Val Acc: 0.9277
+[SSL] Epoch 050 | Train Loss: 0.2398 | Train Acc: 0.9273 | Val Loss: 0.1973 | Val Acc: 0.9483
+= Build GAN model
+== Epoch 1/100
+[GAN] Epoch 001 | D Loss: 3.0637 | G Loss: 0.2060 | Val L1: 0.3046 | Val RMSE: 0.4010 | Val Pearson: -0.0003
+== Epoch 2/100
+[GAN] Epoch 002 | D Loss: 2.1710 | G Loss: 0.6550 | Val L1: 0.3121 | Val RMSE: 0.4066 | Val Pearson: -0.0003
+== Epoch 3/100
+[GAN] Epoch 003 | D Loss: 2.8964 | G Loss: 0.7186 | Val L1: 0.2902 | Val RMSE: 0.3751 | Val Pearson: 0.0004
+== Epoch 4/100
+[GAN] Epoch 004 | D Loss: 5.2935 | G Loss: 0.6635 | Val L1: 0.3741 | Val RMSE: 0.4579 | Val Pearson: -0.0006
+== Epoch 5/100
+[GAN] Epoch 005 | D Loss: 5.7574 | G Loss: 0.1663 | Val L1: 0.4045 | Val RMSE: 0.4880 | Val Pearson: -0.0001
+== Epoch 6/100
+[GAN] Epoch 006 | D Loss: 3.4221 | G Loss: -0.0514 | Val L1: 0.4368 | Val RMSE: 0.5215 | Val Pearson: -0.0003
+== Epoch 7/100
+[GAN] Epoch 007 | D Loss: 3.6353 | G Loss: -0.1660 | Val L1: 0.4741 | Val RMSE: 0.5554 | Val Pearson: -0.0010
+== Epoch 8/100
+[GAN] Epoch 008 | D Loss: 3.2934 | G Loss: -0.3140 | Val L1: 0.4613 | Val RMSE: 0.5444 | Val Pearson: -0.0012
+== Epoch 9/100
+[GAN] Epoch 009 | D Loss: 2.9367 | G Loss: -0.5148 | Val L1: 0.4721 | Val RMSE: 0.5548 | Val Pearson: -0.0004
+== Epoch 10/100
+[GAN] Epoch 010 | D Loss: 3.5283 | G Loss: -0.4483 | Val L1: 0.4842 | Val RMSE: 0.5645 | Val Pearson: 0.0001
+== Epoch 11/100
+[GAN] Epoch 011 | D Loss: 2.1868 | G Loss: 0.0572 | Val L1: 0.4320 | Val RMSE: 0.5144 | Val Pearson: 0.0002
+== Epoch 12/100
+[GAN] Epoch 012 | D Loss: 17.1535 | G Loss: 0.2725 | Val L1: 0.4661 | Val RMSE: 0.5519 | Val Pearson: -0.0001
+== Epoch 13/100
+[GAN] Epoch 013 | D Loss: 28.3709 | G Loss: 0.3916 | Val L1: 0.4785 | Val RMSE: 0.5626 | Val Pearson: 0.0000
+== Epoch 14/100
+[GAN] Epoch 014 | D Loss: 40.1932 | G Loss: 0.4266 | Val L1: 0.4463 | Val RMSE: 0.5333 | Val Pearson: 0.0001
+== Epoch 15/100
+Failed to export metrics batch due to timeout, max retries or shutdown.
+[GAN] Epoch 015 | D Loss: 31.6239 | G Loss: 0.2810 | Val L1: 0.4522 | Val RMSE: 0.5399 | Val Pearson: 0.0003
+== Epoch 16/100
+[GAN] Epoch 016 | D Loss: 27.8706 | G Loss: 0.1654 | Val L1: 0.4574 | Val RMSE: 0.5449 | Val Pearson: 0.0003
+== Epoch 17/100
+[GAN] Epoch 017 | D Loss: 35.1454 | G Loss: 0.0746 | Val L1: 0.4742 | Val RMSE: 0.5598 | Val Pearson: 0.0003
+== Epoch 18/100
+[GAN] Epoch 018 | D Loss: 36.2895 | G Loss: 0.0137 | Val L1: 0.4668 | Val RMSE: 0.5531 | Val Pearson: 0.0003
+== Epoch 19/100
+[GAN] Epoch 019 | D Loss: 26.1287 | G Loss: -0.0360 | Val L1: 0.4466 | Val RMSE: 0.5349 | Val Pearson: 0.0002
+== Epoch 20/100
+[GAN] Epoch 020 | D Loss: 31.0951 | G Loss: -0.0204 | Val L1: 0.4967 | Val RMSE: 0.5796 | Val Pearson: 0.0001
+== Epoch 21/100
+Failed to export metrics batch due to timeout, max retries or shutdown.
+[GAN] Epoch 021 | D Loss: 25.6346 | G Loss: 0.0589 | Val L1: 0.4843 | Val RMSE: 0.5655 | Val Pearson: 0.0003
+== Epoch 22/100
+[GAN] Epoch 022 | D Loss: 28.3031 | G Loss: 0.0724 | Val L1: 0.4719 | Val RMSE: 0.5565 | Val Pearson: 0.0003
+== Epoch 23/100
+[GAN] Epoch 023 | D Loss: 25.0006 | G Loss: 0.0539 | Val L1: 0.4758 | Val RMSE: 0.5604 | Val Pearson: 0.0002
+== Epoch 24/100
+[GAN] Epoch 024 | D Loss: 44.3586 | G Loss: 0.0767 | Val L1: 0.4822 | Val RMSE: 0.5660 | Val Pearson: 0.0002
+== Epoch 25/100
+[GAN] Epoch 025 | D Loss: 40.2800 | G Loss: 0.0691 | Val L1: 0.4822 | Val RMSE: 0.5660 | Val Pearson: 0.0003
+== Epoch 26/100
+[GAN] Epoch 026 | D Loss: 34.4129 | G Loss: 0.0640 | Val L1: 0.4766 | Val RMSE: 0.5614 | Val Pearson: 0.0003
+== Epoch 27/100
+Failed to export metrics batch due to timeout, max retries or shutdown.
+[GAN] Epoch 027 | D Loss: 35.4560 | G Loss: 0.0654 | Val L1: 0.4713 | Val RMSE: 0.5561 | Val Pearson: 0.0003
+== Epoch 28/100
+[GAN] Epoch 028 | D Loss: 26.5575 | G Loss: 0.0927 | Val L1: 0.4701 | Val RMSE: 0.5556 | Val Pearson: 0.0003
+== Epoch 29/100
+[GAN] Epoch 029 | D Loss: 28.5328 | G Loss: 0.0882 | Val L1: 0.4676 | Val RMSE: 0.5541 | Val Pearson: 0.0003
+== Epoch 30/100
+[GAN] Epoch 030 | D Loss: 28.3524 | G Loss: 0.0682 | Val L1: 0.4619 | Val RMSE: 0.5477 | Val Pearson: 0.0002
+== Epoch 31/100
+[GAN] Epoch 031 | D Loss: 23.5501 | G Loss: 0.0510 | Val L1: 0.4432 | Val RMSE: 0.5295 | Val Pearson: 0.0001
+== Epoch 32/100
+Failed to export metrics batch due to timeout, max retries or shutdown.
+[GAN] Epoch 032 | D Loss: 23.1113 | G Loss: 0.0630 | Val L1: 0.4342 | Val RMSE: 0.5209 | Val Pearson: 0.0001
+== Epoch 33/100
+[GAN] Epoch 033 | D Loss: 16.7653 | G Loss: 0.0593 | Val L1: 0.4240 | Val RMSE: 0.5105 | Val Pearson: 0.0001
+== Epoch 34/100
+[GAN] Epoch 034 | D Loss: 10.2085 | G Loss: 0.0728 | Val L1: 0.4110 | Val RMSE: 0.4967 | Val Pearson: 0.0001
+== Epoch 35/100
+[GAN] Epoch 035 | D Loss: 14.2553 | G Loss: -0.0562 | Val L1: 0.4428 | Val RMSE: 0.5285 | Val Pearson: -0.0001
+== Epoch 36/100
+[GAN] Epoch 036 | D Loss: 17.9566 | G Loss: -0.0680 | Val L1: 0.4472 | Val RMSE: 0.5331 | Val Pearson: -0.0001
+== Epoch 37/100
+Failed to export metrics batch due to timeout, max retries or shutdown.
+[GAN] Epoch 037 | D Loss: 10.5785 | G Loss: -0.1496 | Val L1: 0.4460 | Val RMSE: 0.5316 | Val Pearson: 0.0000
+== Epoch 38/100
+[GAN] Epoch 038 | D Loss: 7.2213 | G Loss: -0.1618 | Val L1: 0.4441 | Val RMSE: 0.5297 | Val Pearson: 0.0001
+== Epoch 39/100
+[GAN] Epoch 039 | D Loss: 7.1048 | G Loss: -0.1351 | Val L1: 0.4334 | Val RMSE: 0.5195 | Val Pearson: 0.0001
+== Epoch 40/100
+[GAN] Epoch 040 | D Loss: 7.7011 | G Loss: -0.1922 | Val L1: 0.4246 | Val RMSE: 0.5107 | Val Pearson: 0.0001
+== Epoch 41/100
+[GAN] Epoch 041 | D Loss: 6.4908 | G Loss: -0.1517 | Val L1: 0.4169 | Val RMSE: 0.5029 | Val Pearson: 0.0001
+== Epoch 42/100
+[GAN] Epoch 042 | D Loss: 7.6396 | G Loss: -0.0456 | Val L1: 0.4081 | Val RMSE: 0.4939 | Val Pearson: 0.0002
+== Epoch 43/100
+[GAN] Epoch 043 | D Loss: 8.9602 | G Loss: -0.0149 | Val L1: 0.4009 | Val RMSE: 0.4870 | Val Pearson: 0.0002
+== Epoch 44/100
+[GAN] Epoch 044 | D Loss: 7.0716 | G Loss: 0.0695 | Val L1: 0.4044 | Val RMSE: 0.4907 | Val Pearson: 0.0002
+== Epoch 45/100
+[GAN] Epoch 045 | D Loss: 6.4874 | G Loss: 0.1045 | Val L1: 0.4091 | Val RMSE: 0.4944 | Val Pearson: 0.0001
+== Epoch 46/100
+[GAN] Epoch 046 | D Loss: 7.6821 | G Loss: -0.0782 | Val L1: 0.4169 | Val RMSE: 0.5035 | Val Pearson: 0.0004
+== Epoch 47/100
+[GAN] Epoch 047 | D Loss: 6.8310 | G Loss: -0.0923 | Val L1: 0.4133 | Val RMSE: 0.5002 | Val Pearson: 0.0003
+== Epoch 48/100
+[GAN] Epoch 048 | D Loss: 7.5069 | G Loss: -0.1133 | Val L1: 0.4150 | Val RMSE: 0.5015 | Val Pearson: 0.0003
+== Epoch 49/100
+[GAN] Epoch 049 | D Loss: 9.5120 | G Loss: -0.1430 | Val L1: 0.4176 | Val RMSE: 0.5034 | Val Pearson: 0.0003
+== Epoch 50/100
+[GAN] Epoch 050 | D Loss: 8.9534 | G Loss: -0.2781 | Val L1: 0.4239 | Val RMSE: 0.5092 | Val Pearson: 0.0003
+== Epoch 51/100
+[GAN] Epoch 051 | D Loss: 15.6796 | G Loss: -0.3099 | Val L1: 0.4246 | Val RMSE: 0.5109 | Val Pearson: 0.0004
+== Epoch 52/100
+[GAN] Epoch 052 | D Loss: 15.1280 | G Loss: -0.2506 | Val L1: 0.4245 | Val RMSE: 0.5111 | Val Pearson: 0.0004
+== Epoch 53/100
+[GAN] Epoch 053 | D Loss: 8.5357 | G Loss: -0.2413 | Val L1: 0.4279 | Val RMSE: 0.5137 | Val Pearson: 0.0003
+== Epoch 54/100
+[GAN] Epoch 054 | D Loss: 12.2119 | G Loss: -0.2741 | Val L1: 0.4347 | Val RMSE: 0.5198 | Val Pearson: 0.0002
+== Epoch 55/100
+[GAN] Epoch 055 | D Loss: 10.6885 | G Loss: -0.3731 | Val L1: 0.4238 | Val RMSE: 0.5101 | Val Pearson: 0.0005
+== Epoch 56/100
+[GAN] Epoch 056 | D Loss: 8.6570 | G Loss: -0.4093 | Val L1: 0.4162 | Val RMSE: 0.5030 | Val Pearson: 0.0003
+== Epoch 57/100
+[GAN] Epoch 057 | D Loss: 5.7234 | G Loss: -0.5511 | Val L1: 0.4378 | Val RMSE: 0.5199 | Val Pearson: 0.0001
+== Epoch 58/100
+[GAN] Epoch 058 | D Loss: 6.8144 | G Loss: -0.5679 | Val L1: 0.4455 | Val RMSE: 0.5280 | Val Pearson: 0.0002
+== Epoch 59/100
+[GAN] Epoch 059 | D Loss: 7.1698 | G Loss: -0.5870 | Val L1: 0.4432 | Val RMSE: 0.5265 | Val Pearson: 0.0002
+== Epoch 60/100
+[GAN] Epoch 060 | D Loss: 3.8193 | G Loss: -0.6615 | Val L1: 0.4507 | Val RMSE: 0.5339 | Val Pearson: 0.0003
+== Epoch 61/100
+[GAN] Epoch 061 | D Loss: 4.8830 | G Loss: -0.7336 | Val L1: 0.4531 | Val RMSE: 0.5357 | Val Pearson: 0.0004
+== Epoch 62/100
+[GAN] Epoch 062 | D Loss: 4.7589 | G Loss: -0.6760 | Val L1: 0.4498 | Val RMSE: 0.5329 | Val Pearson: 0.0004
+== Epoch 63/100
+[GAN] Epoch 063 | D Loss: 5.9918 | G Loss: -0.7166 | Val L1: 0.4495 | Val RMSE: 0.5327 | Val Pearson: 0.0004
+== Epoch 64/100
+[GAN] Epoch 064 | D Loss: 4.5847 | G Loss: -0.8266 | Val L1: 0.4526 | Val RMSE: 0.5353 | Val Pearson: 0.0004
+== Epoch 65/100
+[GAN] Epoch 065 | D Loss: 5.8317 | G Loss: -0.8590 | Val L1: 0.4538 | Val RMSE: 0.5367 | Val Pearson: 0.0004
+== Epoch 66/100
+[GAN] Epoch 066 | D Loss: 6.8921 | G Loss: -0.8125 | Val L1: 0.4511 | Val RMSE: 0.5345 | Val Pearson: 0.0003
+== Epoch 67/100
+[GAN] Epoch 067 | D Loss: 4.3944 | G Loss: -0.7943 | Val L1: 0.4515 | Val RMSE: 0.5346 | Val Pearson: 0.0004
+== Epoch 68/100
+[GAN] Epoch 068 | D Loss: 6.3856 | G Loss: -0.8752 | Val L1: 0.4482 | Val RMSE: 0.5323 | Val Pearson: 0.0004
+== Epoch 69/100
+[GAN] Epoch 069 | D Loss: 4.0881 | G Loss: -0.7582 | Val L1: 0.4447 | Val RMSE: 0.5300 | Val Pearson: 0.0004
+== Epoch 70/100
+[GAN] Epoch 070 | D Loss: 6.0174 | G Loss: -0.6718 | Val L1: 0.4344 | Val RMSE: 0.5211 | Val Pearson: 0.0004
+== Epoch 71/100
+[GAN] Epoch 071 | D Loss: 5.5194 | G Loss: -0.6886 | Val L1: 0.4323 | Val RMSE: 0.5195 | Val Pearson: 0.0004
+== Epoch 72/100
+[GAN] Epoch 072 | D Loss: 5.1881 | G Loss: -0.7534 | Val L1: 0.4360 | Val RMSE: 0.5224 | Val Pearson: 0.0005
+== Epoch 73/100
+[GAN] Epoch 073 | D Loss: 7.0771 | G Loss: -0.6769 | Val L1: 0.4416 | Val RMSE: 0.5283 | Val Pearson: 0.0004
+== Epoch 74/100
+[GAN] Epoch 074 | D Loss: 11.5709 | G Loss: -0.6703 | Val L1: 0.4409 | Val RMSE: 0.5270 | Val Pearson: 0.0005
+== Epoch 75/100
+[GAN] Epoch 075 | D Loss: 9.7390 | G Loss: -0.6739 | Val L1: 0.4384 | Val RMSE: 0.5247 | Val Pearson: 0.0005
+== Epoch 76/100
+[GAN] Epoch 076 | D Loss: 7.2189 | G Loss: -0.6978 | Val L1: 0.4368 | Val RMSE: 0.5232 | Val Pearson: 0.0005
+== Epoch 77/100
+[GAN] Epoch 077 | D Loss: 7.9522 | G Loss: -0.6742 | Val L1: 0.4379 | Val RMSE: 0.5244 | Val Pearson: 0.0005
+== Epoch 78/100
+[GAN] Epoch 078 | D Loss: 5.5075 | G Loss: -0.6969 | Val L1: 0.4437 | Val RMSE: 0.5298 | Val Pearson: 0.0005
+== Epoch 79/100
+[GAN] Epoch 079 | D Loss: 7.4026 | G Loss: -0.6862 | Val L1: 0.4443 | Val RMSE: 0.5301 | Val Pearson: 0.0005
+== Epoch 80/100
+[GAN] Epoch 080 | D Loss: 8.3561 | G Loss: -0.6733 | Val L1: 0.4464 | Val RMSE: 0.5320 | Val Pearson: 0.0005
+== Epoch 81/100
+[GAN] Epoch 081 | D Loss: 9.5769 | G Loss: -0.6704 | Val L1: 0.4473 | Val RMSE: 0.5328 | Val Pearson: 0.0005
+== Epoch 82/100
+[GAN] Epoch 082 | D Loss: 12.8500 | G Loss: -0.6111 | Val L1: 0.4490 | Val RMSE: 0.5345 | Val Pearson: 0.0006
+== Epoch 83/100
+[GAN] Epoch 083 | D Loss: 7.1700 | G Loss: -0.6582 | Val L1: 0.4518 | Val RMSE: 0.5368 | Val Pearson: 0.0006
+== Epoch 84/100
+[GAN] Epoch 084 | D Loss: 10.3976 | G Loss: -0.6041 | Val L1: 0.4566 | Val RMSE: 0.5419 | Val Pearson: 0.0006
+== Epoch 85/100
+[GAN] Epoch 085 | D Loss: 7.5251 | G Loss: -0.6756 | Val L1: 0.4511 | Val RMSE: 0.5363 | Val Pearson: 0.0006
+== Epoch 86/100
+[GAN] Epoch 086 | D Loss: 13.2574 | G Loss: -0.5351 | Val L1: 0.4583 | Val RMSE: 0.5434 | Val Pearson: 0.0006
+== Epoch 87/100
+[GAN] Epoch 087 | D Loss: 21.4723 | G Loss: -0.3429 | Val L1: 0.4647 | Val RMSE: 0.5485 | Val Pearson: 0.0007
+== Epoch 88/100
+[GAN] Epoch 088 | D Loss: 15.7816 | G Loss: -0.0996 | Val L1: 0.4734 | Val RMSE: 0.5549 | Val Pearson: 0.0004
+== Epoch 89/100
+[GAN] Epoch 089 | D Loss: 25.3605 | G Loss: -0.3398 | Val L1: 0.4743 | Val RMSE: 0.5568 | Val Pearson: 0.0006
+== Epoch 90/100
+[GAN] Epoch 090 | D Loss: 15.8079 | G Loss: -0.5673 | Val L1: 0.4655 | Val RMSE: 0.5497 | Val Pearson: 0.0007
+== Epoch 91/100
+[GAN] Epoch 091 | D Loss: 12.2830 | G Loss: -0.5596 | Val L1: 0.4521 | Val RMSE: 0.5373 | Val Pearson: 0.0008
+== Epoch 92/100
+[GAN] Epoch 092 | D Loss: 9.5288 | G Loss: -0.5388 | Val L1: 0.4456 | Val RMSE: 0.5313 | Val Pearson: 0.0008
+== Epoch 93/100
+[GAN] Epoch 093 | D Loss: 13.3930 | G Loss: -0.4859 | Val L1: 0.4469 | Val RMSE: 0.5321 | Val Pearson: 0.0007
+== Epoch 94/100
+[GAN] Epoch 094 | D Loss: 14.7209 | G Loss: -0.5072 | Val L1: 0.4431 | Val RMSE: 0.5285 | Val Pearson: 0.0007
+== Epoch 95/100
+[GAN] Epoch 095 | D Loss: 11.2104 | G Loss: -0.5264 | Val L1: 0.4370 | Val RMSE: 0.5224 | Val Pearson: 0.0007
+== Epoch 96/100
+[GAN] Epoch 096 | D Loss: 22.0154 | G Loss: -0.4636 | Val L1: 0.4369 | Val RMSE: 0.5224 | Val Pearson: 0.0007
+== Epoch 97/100
+[GAN] Epoch 097 | D Loss: 12.9566 | G Loss: -0.4900 | Val L1: 0.4406 | Val RMSE: 0.5254 | Val Pearson: 0.0007
+== Epoch 98/100
+[GAN] Epoch 098 | D Loss: 17.2434 | G Loss: -0.4891 | Val L1: 0.4410 | Val RMSE: 0.5261 | Val Pearson: 0.0007
+== Epoch 99/100
+[GAN] Epoch 099 | D Loss: 13.8190 | G Loss: -0.5603 | Val L1: 0.4414 | Val RMSE: 0.5262 | Val Pearson: 0.0007
+== Epoch 100/100
+[GAN] Epoch 100 | D Loss: 12.7296 | G Loss: -0.5541 | Val L1: 0.4436 | Val RMSE: 0.5280 | Val Pearson: 0.0009
+Best GAN checkpoint: E:\self-supervised-ppg-to-ecg\results\ppg_to_ecg_gan_lite_2026-11-17_22-18-26\best_model.pt (epoch 3)
+[TEST] l1: 0.4557 | rmse: 0.5178 | pearson: -0.0002
+Sample PPG shape: torch.Size([4, 1, 512])
+Generated ECG shape: torch.Size([4, 1, 512])
+Training complete.
+This run: results\ppg_to_ecg_gan_lite_2026-11-17_22-18-26

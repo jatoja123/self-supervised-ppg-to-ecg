@@ -1,0 +1,85 @@
+W&B logging: online | project=ppg-to-ecg | run=ppg_to_ecg_gan_lite_2026-11-09_21-55-37
+W&B dashboard: https://forge.coreweave.com/wandb/hyopplo-hoplo-lab/ppg-to-ecg/runs/6in4ea2n
+= Self-supervised pretraining on training players only
+[SSL] Epoch 001 | Train Loss: 0.7984 | Train Acc: 0.6852 | Val Loss: 0.3376 | Val Acc: 0.8552
+[SSL] Epoch 002 | Train Loss: 0.4821 | Train Acc: 0.8129 | Val Loss: 0.2391 | Val Acc: 0.9155
+[SSL] Epoch 003 | Train Loss: 0.4090 | Train Acc: 0.8458 | Val Loss: 0.2297 | Val Acc: 0.9192
+[SSL] Epoch 004 | Train Loss: 0.3660 | Train Acc: 0.8655 | Val Loss: 0.2251 | Val Acc: 0.9175
+[SSL] Epoch 005 | Train Loss: 0.3367 | Train Acc: 0.8784 | Val Loss: 0.1727 | Val Acc: 0.9380
+[SSL] Epoch 006 | Train Loss: 0.3226 | Train Acc: 0.8858 | Val Loss: 0.1652 | Val Acc: 0.9440
+[SSL] Epoch 007 | Train Loss: 0.3081 | Train Acc: 0.8916 | Val Loss: 0.1404 | Val Acc: 0.9561
+[SSL] Epoch 008 | Train Loss: 0.2999 | Train Acc: 0.8955 | Val Loss: 0.1289 | Val Acc: 0.9581
+[SSL] Epoch 009 | Train Loss: 0.2939 | Train Acc: 0.8995 | Val Loss: 0.1310 | Val Acc: 0.9587
+[SSL] Epoch 010 | Train Loss: 0.2895 | Train Acc: 0.9008 | Val Loss: 0.1406 | Val Acc: 0.9556
+[SSL] Epoch 011 | Train Loss: 0.2872 | Train Acc: 0.9025 | Val Loss: 0.1183 | Val Acc: 0.9627
+[SSL] Epoch 012 | Train Loss: 0.2788 | Train Acc: 0.9056 | Val Loss: 0.1163 | Val Acc: 0.9600
+[SSL] Epoch 013 | Train Loss: 0.2677 | Train Acc: 0.9079 | Val Loss: 0.1698 | Val Acc: 0.9415
+Transient error HTTPSConnectionPool(host='api.forge.coreweave.com', port=443): Max retries exceeded with url: /sdk/otel/v1/metrics (Caused by NameResolutionError("HTTPSConnection(host='api.forge.coreweave.com', port=443): Failed to resolve 'api.forge.coreweave.com' ([Errno 11001] getaddrinfo failed)")) encountered while exporting metrics batch, retrying in 0.88s.
+Transient error HTTPSConnectionPool(host='api.forge.coreweave.com', port=443): Max retries exceeded with url: /sdk/otel/v1/metrics (Caused by NameResolutionError("HTTPSConnection(host='api.forge.coreweave.com', port=443): Failed to resolve 'api.forge.coreweave.com' ([Errno 11001] getaddrinfo failed)")) encountered while exporting metrics batch, retrying in 2.12s.
+[SSL] Epoch 014 | Train Loss: 0.2622 | Train Acc: 0.9110 | Val Loss: 0.1203 | Val Acc: 0.9599
+[SSL] Epoch 015 | Train Loss: 0.2602 | Train Acc: 0.9111 | Val Loss: 0.1445 | Val Acc: 0.9566
+[SSL] Epoch 016 | Train Loss: 0.2567 | Train Acc: 0.9138 | Val Loss: 0.1228 | Val Acc: 0.9614
+[SSL] Epoch 017 | Train Loss: 0.2540 | Train Acc: 0.9146 | Val Loss: 0.1730 | Val Acc: 0.9544
+[SSL] Epoch 018 | Train Loss: 0.2524 | Train Acc: 0.9153 | Val Loss: 0.1250 | Val Acc: 0.9581
+[SSL] Epoch 019 | Train Loss: 0.2517 | Train Acc: 0.9178 | Val Loss: 0.1203 | Val Acc: 0.9610
+[SSL] Epoch 020 | Train Loss: 0.2502 | Train Acc: 0.9181 | Val Loss: 0.1412 | Val Acc: 0.9567
+= Build GAN model
+== Epoch 1/100
+[GAN] Epoch 001 | D Loss: 2.6370 | G Loss: -1.0167 | Val L1: 0.2417 | Val RMSE: 0.3164 | Val Pearson: 0.0003
+== Epoch 2/100
+[GAN] Epoch 002 | D Loss: 1.5976 | G Loss: -0.9890 | Val L1: 0.2557 | Val RMSE: 0.3478 | Val Pearson: 0.0030
+== Epoch 3/100
+[GAN] Epoch 003 | D Loss: 1.6949 | G Loss: -1.0888 | Val L1: 0.2525 | Val RMSE: 0.3485 | Val Pearson: 0.0001
+== Epoch 4/100
+[GAN] Epoch 004 | D Loss: 1.6750 | G Loss: -1.1645 | Val L1: 0.2652 | Val RMSE: 0.3608 | Val Pearson: -0.0006
+== Epoch 5/100
+[GAN] Epoch 005 | D Loss: 1.4761 | G Loss: -1.2262 | Val L1: 0.2730 | Val RMSE: 0.3734 | Val Pearson: 0.0009
+== Epoch 6/100
+[GAN] Epoch 006 | D Loss: 1.5004 | G Loss: -1.1621 | Val L1: 0.3163 | Val RMSE: 0.4170 | Val Pearson: -0.0024
+== Epoch 7/100
+[GAN] Epoch 007 | D Loss: 1.5946 | G Loss: -1.1182 | Val L1: 0.3058 | Val RMSE: 0.4067 | Val Pearson: 0.0010
+== Epoch 8/100
+[GAN] Epoch 008 | D Loss: 1.5266 | G Loss: -1.0559 | Val L1: 0.3047 | Val RMSE: 0.4058 | Val Pearson: 0.0003
+== Epoch 9/100
+[GAN] Epoch 009 | D Loss: 1.4822 | G Loss: -1.0080 | Val L1: 0.3041 | Val RMSE: 0.4002 | Val Pearson: -0.0027
+== Epoch 10/100
+[GAN] Epoch 010 | D Loss: 2.3436 | G Loss: -1.0882 | Val L1: 0.3504 | Val RMSE: 0.4489 | Val Pearson: -0.0024
+== Epoch 11/100
+[GAN] Epoch 011 | D Loss: 2.6333 | G Loss: -0.6313 | Val L1: 0.3328 | Val RMSE: 0.4306 | Val Pearson: -0.0005
+== Epoch 12/100
+[GAN] Epoch 012 | D Loss: 2.3228 | G Loss: -0.3059 | Val L1: 0.3420 | Val RMSE: 0.4395 | Val Pearson: 0.0000
+== Epoch 13/100
+[GAN] Epoch 013 | D Loss: 2.5648 | G Loss: -0.2367 | Val L1: 0.3228 | Val RMSE: 0.4225 | Val Pearson: 0.0008
+== Epoch 14/100
+[GAN] Epoch 014 | D Loss: 2.2987 | G Loss: -0.2269 | Val L1: 0.3396 | Val RMSE: 0.4413 | Val Pearson: -0.0011
+== Epoch 15/100
+[GAN] Epoch 015 | D Loss: 1.6895 | G Loss: -0.2484 | Val L1: 0.3527 | Val RMSE: 0.4562 | Val Pearson: -0.0020
+== Epoch 16/100
+[GAN] Epoch 016 | D Loss: 1.5473 | G Loss: -0.2164 | Val L1: 0.3320 | Val RMSE: 0.4436 | Val Pearson: -0.0004
+== Epoch 17/100
+[GAN] Epoch 017 | D Loss: 1.5275 | G Loss: -0.1833 | Val L1: 0.3767 | Val RMSE: 0.4854 | Val Pearson: -0.0032
+== Epoch 18/100
+[GAN] Epoch 018 | D Loss: 1.5887 | G Loss: -0.2628 | Val L1: 0.3971 | Val RMSE: 0.5091 | Val Pearson: -0.0023
+== Epoch 19/100
+[GAN] Epoch 019 | D Loss: 2.1331 | G Loss: -0.3323 | Val L1: 0.4032 | Val RMSE: 0.5187 | Val Pearson: -0.0022
+== Epoch 20/100
+[GAN] Epoch 020 | D Loss: 1.8383 | G Loss: -0.1731 | Val L1: 0.3331 | Val RMSE: 0.4546 | Val Pearson: 0.0015
+== Epoch 21/100
+[GAN] Epoch 021 | D Loss: 2.0565 | G Loss: 0.0796 | Val L1: 0.3309 | Val RMSE: 0.4539 | Val Pearson: 0.0013
+== Epoch 22/100
+[GAN] Epoch 022 | D Loss: 2.1252 | G Loss: 0.4232 | Val L1: 0.3768 | Val RMSE: 0.4983 | Val Pearson: 0.0029
+== Epoch 23/100
+[GAN] Epoch 023 | D Loss: 2.0228 | G Loss: 0.6592 | Val L1: 0.2736 | Val RMSE: 0.3919 | Val Pearson: -0.0004
+== Epoch 24/100
+[GAN] Epoch 024 | D Loss: 2.3180 | G Loss: 0.9450 | Val L1: 0.3122 | Val RMSE: 0.4362 | Val Pearson: 0.0015
+== Epoch 25/100
+[GAN] Epoch 025 | D Loss: 2.1501 | G Loss: 1.1245 | Val L1: 0.2771 | Val RMSE: 0.3965 | Val Pearson: 0.0017
+== Epoch 26/100
+[GAN] Epoch 026 | D Loss: 2.0601 | G Loss: 1.2581 | Val L1: 0.3000 | Val RMSE: 0.4227 | Val Pearson: -0.0002
+Early stopping in GAN training.
+Best GAN checkpoint: E:\self-supervised-ppg-to-ecg\results\ppg_to_ecg_gan_lite_2026-11-09_21-55-37\best_model.pt (epoch 1)
+[TEST] l1: 0.6890 | rmse: 0.7231 | pearson: -0.0004
+Sample PPG shape: torch.Size([4, 1, 512])
+Generated ECG shape: torch.Size([4, 1, 512])
+Training complete.
+This run: results\ppg_to_ecg_gan_lite_2026-11-09_21-55-37

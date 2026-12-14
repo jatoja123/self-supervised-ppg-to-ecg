@@ -1,0 +1,11 @@
+W&B logging: online | project=ppg-to-ecg | run=ppg_to_ecg_gan_lite_2026-11-11_16-35-35
+W&B dashboard: https://forge.coreweave.com/wandb/hyopplo-hoplo-lab/ppg-to-ecg/runs/arpv919z
+= Self-supervised pretraining on training players only
+[SSL] Epoch 001 | Train Loss: 0.7996 | Train Acc: 0.6922 | Val Loss: 0.4351 | Val Acc: 0.8291
+[SSL] Epoch 002 | Train Loss: 0.5365 | Train Acc: 0.8054 | Val Loss: 0.2836 | Val Acc: 0.8952
+[SSL] Epoch 003 | Train Loss: 0.4741 | Train Acc: 0.8315 | Val Loss: 0.2879 | Val Acc: 0.8975
+[SSL] Epoch 004 | Train Loss: 0.4336 | Train Acc: 0.8469 | Val Loss: 0.3655 | Val Acc: 0.8633
+[SSL] Epoch 005 | Train Loss: 0.4012 | Train Acc: 0.8588 | Val Loss: 0.2410 | Val Acc: 0.9208
+[SSL] Epoch 006 | Train Loss: 0.3843 | Train Acc: 0.8672 | Val Loss: 0.2592 | Val Acc: 0.9030
+[SSL] Epoch 007 | Train Loss: 0.3724 | Train Acc: 0.8726 | Val Loss: 0.2052 | Val Acc: 0.9340
+[SSL] Epoch 008 | Train Loss: 0.3627 | Train Acc: 0.8766 | Val Loss: 0.2132 | Val Acc: 0.9314

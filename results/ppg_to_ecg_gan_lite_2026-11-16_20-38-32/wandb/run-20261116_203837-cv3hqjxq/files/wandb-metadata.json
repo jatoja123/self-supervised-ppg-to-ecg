@@ -1,0 +1,31 @@
+{
+  "os":  "Windows-11-10.0.26200-SP0",
+  "python":  "CPython 3.14.3",
+  "startedAt":  "2026-11-16T19:38:37.042694Z",
+  "program":  "E:\\self-supervised-ppg-to-ecg\\code\\train.py",
+  "codePath":  "code\\train.py",
+  "codePathLocal":  "code\\train.py",
+  "git":  {
+    "remote":  "https://github.com/jatoja123/self-supervised-ppg-to-ecg.git",
+    "commit":  "6703664267b43bf4e5fd42e915c4b00e0c491e26"
+  },
+  "email":  "hyopplocp@gmail.com",
+  "root":  "results\\ppg_to_ecg_gan_lite_2026-11-16_20-38-32",
+  "host":  "DESKTOP-ND7J3RV",
+  "executable":  "E:\\self-supervised-ppg-to-ecg\\.venv\\Scripts\\python.exe",
+  "cpu_count":  8,
+  "cpu_count_logical":  16,
+  "disk":  {
+    "/":  {
+      "total":  "1000186310656",
+      "used":  "223047077888"
+    }
+  },
+  "memory":  {
+    "total":  "25688911872"
+  },
+  "cpu":  {
+    "model":  "AMD Ryzen 7 2700X Eight-Core Processor"
+  },
+  "writerId":  "01a1e5de-5a78-76eb-8ca2-fc63a582b039"
+}
