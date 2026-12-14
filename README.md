@@ -139,6 +139,8 @@ is `alyx: {use: [split, ssl]}`. The setup of the paper is
 `alyx: [split]` plus `[ssl, train]` for BIDMC, CAPNO and WESAD.
 BIDMC is available as `bidmc` (read from `data/BIDMC`); its characteristics,
 including the ~0.66 s PPG delay the adapter removes, are in `zbiory_danych.md`.
+WESAD is available as `wesad` (reads `data/WESAD/SX/SX.pkl` with an unpickler that
+admits only numpy arrays); its PPG delay drifts, so the adapter tracks it locally.
 With one `split` dataset its subject IDs stay unchanged (`held_out_subject: 44`);
 other datasets, or several `split` datasets, use `<dataset>/<id>`.
 On the command line: `--set "datasets={alyx: {use: [split]}, my_data: {use: [ssl, train]}}"`.

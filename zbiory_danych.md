@@ -78,3 +78,184 @@ szczyt PPG – najbliższe R wynosi 8 ms (1 próbka), a 98.6% uderzeń mieści s
   To ta sama konwencja co w Alyx.
 - BIDMC i MIMIC PERform (`data/mimic_perform_*`) pochodzą z rodziny MIMIC (II vs III).
   Przy łączeniu tych zbiorów warto sprawdzić, czy nie powtarzają się pacjenci.
+
+## WESAD (Wearable Stress and Affect Detection)
+
+**Źródło:** Schmidt i in., ICMI 2018; Uniwersytet w Siegen. Badanie laboratoryjne stresu
+i emocji: każda osoba nosi jednocześnie pas piersiowy **RespiBAN** (z EKG) i opaskę
+**Empatica E4** (z PPG) na nadgarstku.
+**Lokalnie:** `data/WESAD/` zawiera 2 osoby, **S11** (K, 26 lat) i **S13** (M, 28 lat),
+oraz `wesad_readme.pdf`.
+**Adapter:** [code/data/sources/wesad.py](code/data/sources/wesad.py), testy:
+[tests/test_wesad_source.py](tests/test_wesad_source.py).
+**Konfiguracja:** `wesad: {use: [ssl, train]}`. Tak jak w publikacji, WESAD dokłada
+danych do SSL i treningu GAN.
+
+### Pliki jednej osoby (`SX/`)
+
+| Plik | Zawartość |
+| --- | --- |
+| `SX.pkl` (~0.85 GB) | **główny plik:** `signal/chest/{ECG, EDA, EMG, Resp, Temp, ACC}` po 700 Hz, `signal/wrist/{BVP 64 Hz, ACC 32 Hz, EDA 4 Hz, TEMP 4 Hz}`, `label` (700 Hz), `subject` |
+| `SX_respiban.txt` (~230 MB) | surowe dane z pasa (OpenSignals): 8 kanałów 16-bit w jednostkach ADC, nagłówek JSON z czasem startu (czas lokalny) |
+| `SX_E4_Data.zip` | pełny eksport z opaski (dłuższy niż w `pkl`), z `IBI.csv`/`HR.csv` wyliczonymi z PPG |
+| `SX_quest.csv` | kolejność i czasy faz (w minutach) oraz kwestionariusze (PANAS, STAI, SAM, SSSQ) |
+| `SX_readme.txt` | wiek, płeć, wzrost, waga; kawa, sport i palenie w dniu badania |
+
+`SX.pkl` to pickle z Pythona 2 (`encoding="latin1"`). **Zwykłe `pickle.load` uruchamia
+kod zapisany w pliku**, dlatego adapter powinien używać `Unpickler`, który przepuszcza
+tylko klasy tablic numpy. Tak było czytane do tej analizy. EKG jest w mV, wartości ok.
+-1…1.5, lekko obcięte na 1.5 (0.0001% próbek). Załamki R są dodatnie we wszystkich
+uderzeniach.
+
+**Etykiety** (`label`): 0 = przejścia i nieokreślone (~35–40 min), 1 = baseline
+(~20 min), 2 = stress, TSST (~11 min), 3 = amusement (~6 min), 4 = meditation (2 ×
+~6.5 min), 5–7 = do pominięcia (krótkie czytanie kwestionariuszy). Kolejność faz
+różni się między osobami: S11 ma stres przed rozrywką, S13 odwrotnie.
+
+### Długość i wyrównanie w `pkl`
+
+- S11: **87 min** (5 233 s), S13: **92 min** (5 537 s). Pas i opaska mają w `pkl` równą długość.
+- Fragment z opaski w `pkl` to **dosłowna kopia** danych E4, bez przepróbkowania,
+  przycięta od 1 188 s (S11) i 1 263 s (S13) nagrania opaski. Autorzy wyrównali dwa
+  urządzenia **jednym przesunięciem** w czasie: według publikacji na podstawie gestu
+  podwójnego stuknięcia widocznego w akcelerometrach.
+
+### Synchronizacja: dwa zegary i opóźnienie, które dryfuje
+
+Jest gorzej niż w BIDMC. Opóźnienie szczytu PPG względem załamka R **nie jest stałe**.
+Przesuwa się płynnie w czasie, o kilkanaście do kilkudziesięciu ms na minutę, i to
+raz w jedną, raz w drugą stronę:
+
+| Odcinek (czyste, spokojne fragmenty) | Opóźnienie | Zmiana |
+| --- | --- | --- |
+| S13, 77–88 min | 0.64 → 0.27 s | **-31 ms/min** |
+| S13, 17–27 min | 1.12 → 1.38 s | ok. +25 ms/min |
+| S11, 78–84 min | 0.98 → 1.10 s | **+19 ms/min** |
+| S11, 2–8 min | 0.88 → 1.00 s | ok. +20 ms/min |
+
+Pierwszy i trzeci wiersz zmierzyłem na pojedynczych uderzeniach: 50–77 uderzeń na
+minutę, rozrzut w obrębie minuty ok. ±30 ms. Pozostałe pochodzą z korelacji wzajemnej
+w odcinkach 60 s. W ciągu sesji opóźnienie wędruje w zakresie ponad 1 s, czyli więcej
+niż jeden odstęp RR. Jego bezwzględna wartość jest niejednoznaczna z dokładnością do
+RR (0.45–0.87 s), a fizjologiczny czas przejścia fali tętna do nadgarstka to ok.
+0.2–0.4 s. Zmienny kierunek wyklucza zwykły stały dryf zegara. Przyczyny nie znam:
+możliwe są gubione albo powtarzane próbki w którymś urządzeniu. Dane z opaski w `pkl`
+nie są przepróbkowane, więc to nie jest efekt obróbki autorów.
+
+**Jak to obsłużono w adapterze:**
+1. Opóźnienie jest śledzone korelacją wzajemną ciągu załamków R z PPG w odcinkach 60 s
+   z krokiem 15 s, w zakresie 0–1.6 s. Śledzenie startuje od najczystszego odcinka
+   (korelacja ≥ 0.35) i idzie w obie strony, za każdym razem wybierając kandydata
+   najbliższego bieżącemu opóźnieniu (maks. 80 ms na krok). Dzięki temu nie przeskakuje
+   na sąsiednie uderzenie. Po 2 min bez użytecznego odcinka startuje od nowa z
+   następnego czystego.
+2. Każdy szczyt PPG jest łączony z załamkiem R zgodnym ze śledzonym opóźnieniem
+   (tolerancja ±80 ms).
+3. Zegar PPG jest wyginany **przez każdą dopasowaną parę** (szczyt PPG → załamek R),
+   tak samo jak w adapterze Alyx. Każdy szczyt skurczowy ląduje na swoim R, a zmienność
+   czasu przejścia fali z uderzenia na uderzenie jest usuwana. Wcześniej próbowałem
+   płynnej krzywej (mediana z 15 uderzeń): przy tej samej liczbie okien dawała luźniejsze
+   wyrównanie i inną konwencję niż Alyx. Dane rwała nie sama metoda „każde uderzenie
+   osobno”, tylko jeszcze wcześniejsza reguła wycinania (odstępy i gęstość dopasowań).
+   Obecny filtr jakości z punktu 4 tego problemu nie ma.
+4. Zostaje tylko PPG z **wyraźnym tętnem** (autokorelacja > 0.5 w blokach 8 s, krok
+   2 s), położone najwyżej 2 s od dopasowanego uderzenia. To jednocześnie usuwa
+   artefakty ruchowe i fragmenty, w których opóźnienie jest nieznane.
+5. EKG 700 Hz → 130 Hz przez `resample_poly` (z filtrem antyaliasingowym), PPG 64 Hz →
+   130 Hz cubic spline na przesuniętym zegarze.
+
+**Wynik wyrównania** (szczyt PPG – najbliższy R w gotowych oknach po filtrach z
+`data/preprocess.py`):
+
+| | mediana ze znakiem | 10–90 percentyl | w ±50 ms | w ±100 ms |
+| --- | --- | --- | --- | --- |
+| S11 | 0 ms | -85…+46 ms | 77% | 82% |
+| S13 | -38 ms | -46…0 ms | 86% | 90% |
+
+Płynna krzywa dawała -92…+100 ms (S11) i -77…+23 ms (S13). Stałe przesunięcie
+ok. -35 ms w S13 występuje w obu wariantach, prawdopodobnie przez różnicę w wykrywaniu
+szczytów (64 Hz w adapterze, 130 Hz po filtrach). Nie badałem tego. To wciąż mniej
+precyzyjnie niż w BIDMC (8 ms), bo słabsze PPG daje mniej dokładne szczyty.
+
+### Jakość sygnałów (okna 8 s, krok 6.4 s)
+
+| | S11 | S13 |
+| --- | --- | --- |
+| Okna | 817 | 864 |
+| EKG regularne (RR 0.3–1.6 s, CV < 0.2) | **99%** | **99%** |
+| PPG z wyraźnym tętnem (autokorelacja > 0.5) | 37% | 34% |
+
+PPG według fazy:
+
+| Faza | S11 | S13 |
+| --- | --- | --- |
+| baseline | 59% | 38% |
+| **stress (TSST)** | **2%** | **2%** |
+| amusement | 60% | 37% |
+| meditation | 44% | 64% |
+| przejścia (label 0) | 30% | 29% |
+
+- **EKG z pasa jest bardzo dobre** w każdej fazie.
+- **Słabym ogniwem jest PPG z nadgarstka.** W czasie TSST (mówienie, gestykulacja)
+  PPG praktycznie nie nadaje się do użytku. Jakość mocno spada z ruchem ręki: w S13
+  korelacja pokrycia uderzeń wykrytych przez E4 z ruchem to -0.47.
+- Dla porównania ta sama miara na PPG Empatica z Alyx (12 sesji, VR) daje **9%** okien
+  z wyraźnym tętnem, więc WESAD jest i tak ok. 4 razy czystszy.
+- PPG: bez NaN, bez płaskich odcinków > 0.5 s, surowe jednostki E4 (1–99 percentyl
+  ok. ±300, przy ruchu skoki do ±1 400).
+
+### Po przetworzeniu (130 Hz, okna 8 s, nakładanie 20%)
+
+- S11: 45.0 z 87.2 min → **305 okien**; S13: 43.4 z 92.3 min → **298 okien**.
+  Razem **603 okna, 2 osoby**.
+- Wyraźne tętno ma **87–89% okien** wyjściowych. Przed filtrem było to 34–37%.
+- ID w treningu: `wesad/S11`, `wesad/S13`.
+- Pełny zbiór (15 osób: S2–S17 bez S1 i S12) dałby szacunkowo ok. 4 500 okien.
+
+### Uwagi do eksperymentów
+
+- Domena jest bliska Alyx (to samo PPG Empatica na nadgarstku, młodzi zdrowi ludzie),
+  ale bez ruchu z gry VR. Faza stresu zmienia tętno: RR spada do ~0.45–0.5 s.
+- Filtr jakości PPG jest w adapterze. Fazę stresu i tak prawie w całości usuwa, bo
+  tylko ok. 2% jej okien ma wyraźne tętno.
+- `SX.pkl` jest czytany ograniczonym unpicklerem: przepuszcza tylko klasy tablic numpy,
+  a plik z jakimkolwiek innym obiektem odrzuca.
+- Do sprawdzenia po pobraniu reszty osób: jak wygląda u nich dryf i ile zostaje okien.
+  Parametry śledzenia (krok 80 ms na 15 s, próg 0.35) dobrałem tylko na S11 i S13.
+
+## Porównanie synchronizacji: artykuł, WESAD w literaturze, Who is Alyx?
+
+**Artykuł (Yalcin i Latoschik, Front. Physiol. 2026, sekcja 5.3):** jedno zdanie:
+dane EKG i PPG „zsynchronizowano”, tak że szczyt skurczowy PPG jest dokładnie
+wyrównany z załamkiem R. Nie podają metody, zakresu opóźnień ani tego, czy
+wyrównanie było stałe, czy osobne dla każdego uderzenia. Nie piszą nic o dryfie ani o
+odrzucaniu słabego PPG. Dla Alyx piszą tylko, że strumienie wszystkich czujników
+uruchomiono jednocześnie w ich oprogramowaniu do pomiarów (sekcja 3.3).
+
+**WESAD według autorów zbioru (`wesad_readme.pdf`, II i II.3):** pas i opaska trzeba
+zsynchronizować ręcznie. Osoba stuka dwa razy dłonią z opaską w klatkę piersiową, a
+wzór w akcelerometrach obu urządzeń wyznacza przesunięcie. `SX.pkl` to wynik tej
+ręcznej synchronizacji: **jedno przesunięcie na osobę**, bez korekty dryfu.
+
+**WESAD w innych pracach:** Watanabe i in. (UbiComp Companion 2025, arXiv 2510.06158)
+szukają przesunięcia PPG–EKG w zakresie ±2 s co 20 ms i biorą to, które daje najwięcej
+dopasowanych uderzeń (tolerancja 150 ms, za Charltonem i in., którzy szukali ±10 s).
+Dryfu nie modelują: „na oko dryfowało znacznie mniej”. Nie znalazłem pracy, która
+mierzyłaby dryf w WESAD. Ogólne metody z literatury to korelacja wzajemna oraz
+dopasowanie przesunięcia i liniowego dryfu do ciągów czasów uderzeń.
+
+**Who is Alyx?:** brak jakiejkolwiek procedury synchronizacji w artykule i w README
+zbioru (żadnego stuknięcia, wspólnego zegara, NTP ani LSL). W plikach są indeksy
+próbek i czas odbioru paczek Bluetooth na komputerze. Adapter odtwarza czas z
+indeksu i nominalnej częstotliwości. Zmierzone tą samą metodą co w WESAD (surowe
+zegary, 11 sesji, śledzenie udało się w 5): opóźnienie **dryfuje o 60–100 ms/min,
+zawsze w tę samą stronę**, czyli ok. 0.1–0.17% różnicy tempa zegarów. To 3–4 razy
+szybciej niż w WESAD i w ciągu 45 min przesuwa się o kilka sekund. Dlatego adapter Alyx
+wyrównuje każde uderzenie osobno.
+
+| | BIDMC | WESAD | Who is Alyx? |
+| --- | --- | --- | --- |
+| Urządzenia | jeden monitor | pas RespiBAN + opaska E4 | pas Polar H10 + opaska E4 |
+| Zegar | wspólny | osobne; ręczne przesunięcie na start (stuknięcie) | osobne; brak procedury, start „jednocześnie” |
+| Opóźnienie PPG po R | stałe 0.54–0.80 s | dryf ok. 20–30 ms/min, zmienia kierunek | dryf ok. 60–100 ms/min, jeden kierunek |
+| Wyrównanie w adapterze | jedno przesunięcie na nagranie | śledzenie co 15 s, potem każde uderzenie osobno (jak Alyx) + filtr jakości | każde uderzenie osobno (-0.05…0.5 s) |

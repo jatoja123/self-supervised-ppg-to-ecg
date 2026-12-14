@@ -166,7 +166,9 @@ class DataLoadingTests(unittest.TestCase):
             train.main(["--config", str(CONFIG), "--set", "datasets={fake: {use: [split]}}",
                         "--set", "num_val_subjects=1", "--set", "num_test_subjects=1",
                         "--set", "held_out_subject=d", "--set", "data_fraction=1.0",
-                        "--set", "check_data=true"])
+                        # The fake dataset has no 'ssl' role, so SSL pretraining
+                        # must be off whatever lite.yaml sets.
+                        "--set", "epochs_pretrain=0", "--set", "check_data=true"])
         self.assertIn("test subjects: ['d']", output.getvalue())
         self.assertIn("train:", output.getvalue())
 
