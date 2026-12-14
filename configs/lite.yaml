@@ -47,7 +47,7 @@ finetune_hidden_dim2: 32           # Druga warstwa fine-tuning
 
 # training
 batch_size: 4                      # Przykłady w batchu
-epochs_pretrain: 0                 # 0 = pominięcie SSL
+epochs_pretrain: 2                 # 0 = pominięcie SSL
 epochs_gan: 10                     # Maksymalna liczba epok GAN
 lr_generator: 0.0001               # Learning rate generatora
 lr_discriminator: 0.0001           # Learning rate dyskryminatora
@@ -59,8 +59,10 @@ early_stopping_patience: 10        # Epoki bez poprawy przed zatrzymaniem
 
 # data & dataset
 datasets:                          # Zbiory z code/data/sources i ich role (code/data/roles.py):
-  alyx: {use: [split, ssl]}        #   split = osoby dzielone na train/val/test, ssl = pretrening SSL,
+  alyx: {use: [split, ssl], dir: "./data/who-is-alyx"}        #   split = osoby dzielone na train/val/test, ssl = pretrening SSL,
+  bidmc: {use: [ssl], dir: "./data/BIDMC/bidmc-ppg-and-respiration-dataset-1.0.0"} # tylko SSL
                                    #   train = cały zbiór dodany do treningu GAN; opcjonalnie dir: <ścieżka>
+  # bidmc: {use: [ssl, train]}     #   BIDMC (MIMIC II, OIOM): dodatkowe dane jak w publikacji; opis w zbiory_danych.md
 rebuild_data_cache: false          # true = zignoruj cache/windows i przelicz preprocessing
 window_seconds: 8.0                # 1040 próbek = 16 * 65, więc num_unet_layers <= 4
 overlap: 0.2                       # Nakładanie okien (20%)

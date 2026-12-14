@@ -17,6 +17,16 @@ https://docs.google.com/document/d/1fiiL4DOnCN8WLSbW0wa_914JwptnmbwTQueajf95_vI/
 - poprawiłem upsamplowanie PPG z liniowego na cubic spline
 - możliwość uruchomienia wielu eksperymentów
 - dopisanie nowych metryk ewaluacyjnych  
+- nowy potok danych możliwy do zaadoptowania do różnych zbiorów
+- dodany zbiór BIDMC (adapter `bidmc`): wspólny zegar EKG/PPG, ale stałe opóźnienie PPG ~0.66 s (dłuższe niż RR!) - korygowane korelacją wzajemną; opis w zbiory_danych.md
+
+### Nowy potok danych
+- Dane z zbioru np. Dane Alyx -> adapter synchronizuje, przenosi na wspólną częstotliwość, wycina dziury -> cache: cachowanie wg ustawień
+- Zbiory mają role SSL, train (tylko GAN), split (podział train/val/test!) - ustawianie w config
+- Potem z cache -> preprocessing: ładowane są chunki, resampling, filtrowanie szumów, dzielone na okna, wycięcie płaskich okien, normalizacja okna do [-1, 1]
+- -> Podział na zbiory val/train/test wg osób
+- -> DataLoader składa w paczki i ładuje dataset do modelu
+
 
 ## Loss i metryki
 - W pierwszym etapie SSL jest cross entropy loss bo model przyporządkowuje transformację sygnału do typu transformacji 0/1.
