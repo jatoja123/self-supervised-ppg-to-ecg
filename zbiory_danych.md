@@ -86,7 +86,8 @@ i emocji: każda osoba nosi jednocześnie pas piersiowy **RespiBAN** (z EKG) i o
 **Empatica E4** (z PPG) na nadgarstku.
 **Lokalnie:** `data/WESAD/` zawiera 2 osoby, **S11** (K, 26 lat) i **S13** (M, 28 lat),
 oraz `wesad_readme.pdf`.
-**Adapter:** [code/data/sources/wesad.py](code/data/sources/wesad.py), testy:
+**Adapter:** [code/data/sources/wesad.py](code/data/sources/wesad.py) (wyrównanie we wspólnym
+[code/data/sources/beat_alignment.py](code/data/sources/beat_alignment.py)), testy:
 [tests/test_wesad_source.py](tests/test_wesad_source.py).
 **Konfiguracja:** `wesad: {use: [ssl, train]}`. Tak jak w publikacji, WESAD dokłada
 danych do SSL i treningu GAN.
@@ -223,6 +224,87 @@ PPG według fazy:
 - Do sprawdzenia po pobraniu reszty osób: jak wygląda u nich dryf i ile zostaje okien.
   Parametry śledzenia (krok 80 ms na 15 s, próg 0.35) dobrałem tylko na S11 i S13.
 
+## CapnoBase (IEEE TBME Respiratory Rate Benchmark)
+
+**Źródło:** Karlen i in., IEEE TBME 2013; zbiór CapnoBase. Nagrania z planowych zabiegów
+w znieczuleniu: EKG, PPG (pulsoksymetr) i CO₂ z jednego monitora, po 8 min.
+**Lokalnie:** `data/CapnoBase/` to **niepełne pobranie**. `MANIFEST.TXT` wymienia 42
+przypadki, a pliki są rozrzucone: `*_signal.csv` mają **13 przypadków** (0009, 0028,
+0029, 0030, 0035, 0038, 0105, 0115, 0122, 0148, 0311, 0312, 0331). Kolejnych 8 (0016,
+0032, 0103, 0147, 0149, 0150, 0330, 0370) jest tylko w `.mat`, czyli w MATLAB v7.3
+(HDF5), którego bez biblioteki `h5py` nie da się wczytać.
+**Adapter:** [code/data/sources/capnobase.py](code/data/sources/capnobase.py) czyta CSV,
+a wyrównanie robi [code/data/sources/beat_alignment.py](code/data/sources/beat_alignment.py).
+Testy: [tests/test_capnobase_source.py](tests/test_capnobase_source.py).
+**Konfiguracja:** `capnobase: {use: [ssl, train]}` (jak w publikacji).
+
+### Zawartość
+
+| | |
+| --- | --- |
+| Przypadki | 42 × 8 min; według publikacji 29 dzieci i 13 dorosłych, jeden przypadek na osobę |
+| Numeracja | 03xx to dorośli (13 przypadków, wiek 32–59 lat w lokalnych `meta.csv`), 00xx/01xx to dzieci (2–16 lat). Wynika to z liczby przypadków i metadanych, numeracja nie jest nigdzie opisana |
+| Wentylacja | spontaniczna albo kontrolowana (`param.csv`, `meta.csv`) |
+| Sygnały | `signal.csv`: `co2_y`, `pleth_y`, `ecg_y`, wszystkie **300 Hz**, bez kolumny czasu |
+| Etykiety | `labels.csv`: ręczne szczyty EKG i PPG oraz artefakty od ekspertów (tylko część przypadków) |
+| Inne | `reference.csv` (HR, RR), `SFresults.csv` (wyniki algorytmu Smart Fusion), `meta.csv` (wiek, waga) |
+| Skala | EKG ok. ±6…±46 (jednostki monitora), PPG od ±2 do granic zakresu -10.16…+10.24 (osiąga je 8 z 13 przypadków); wartości zaokrąglone do 0.01 |
+
+### Synchronizacja: wspólny zegar, opóźnienie fizjologiczne
+
+EKG i PPG pochodzą **z jednego monitora**, jak w BIDMC: wspólny zegar, bez dryfu i bez
+NaN. Opóźnienie szczytu PPG po załamku R jest **fizjologiczne** i wynosi
+**0.25–0.55 s** w zależności od przypadku. To czas przejścia fali tętna do palca, bez
+dodatkowego opóźnienia monitora jak w BIDMC. W obrębie 8 min prawie się nie zmienia:
+zwykle o ≤ 30 ms, a w 0115 rośnie powoli z 0.42 do 0.51 s.
+
+Pomiar zgadza się z ekspertami: w 5 przypadkach z ręcznymi etykietami mediana „szczyt
+PPG – poprzedzający R” różni się od mediany z korelacji wzajemnej o ≤ 15 ms (np. 0035: 0.270 s
+wobec 0.27–0.28, 0312: 0.350 wobec 0.36–0.37).
+
+Uwaga na dzieci: odstęp RR sięga ok. 0.5 s, więc opóźnienie 0.5 s to już prawie cały
+odstęp między uderzeniami. Stałe okno opóźnień jak w BIDMC (0.45–0.90 s) by tu nie
+zadziałało.
+
+**Jak to obsłużono:** tym samym kodem co WESAD
+([beat_alignment.py](code/data/sources/beat_alignment.py)): śledzenie opóźnienia, potem
+**każde uderzenie wyrównane osobno**, jak w Alyx, plus filtr jakości PPG. Śledzenie
+złapało opóźnienie we wszystkich 29 odcinkach każdego przypadku.
+
+### Jakość sygnału
+
+- **PPG jest czyste:** korelacja z ciągiem załamków R 0.5–0.7. Wyraźne tętno ma
+  97–100% okien wyjściowych.
+- **Zaniki z monitora:** płaskie odcinki 2 s (0115, w obu sygnałach), 1.9 s (0030,
+  PPG) i 5.1 s (0312, PPG) są wycinane z marginesem 1 s.
+- **Obcięte PPG w każdym uderzeniu:** 0009 ma ścięte doliny (3.9% próbek na minimum),
+  0029 doliny i część szczytów. Ścięcia trwają 0.1–0.36 s. Pierwotnie wycinała je
+  reguła nasycenia i traciło się 30–40% tych nagrań. Teraz dla PPG wycinane są tylko
+  zaniki (> 0.5 s), a krótkie ścięcia zostają, tak jak ścięte czubki R w BIDMC. Reguła
+  nasycenia (> 0.1 s na granicy zakresu) nadal działa dla EKG. Na wynik WESAD ta zmiana
+  nie wpływa (sprawdzone: identyczne okna).
+- EKG: bez obcięć i zaników poza 0115.
+
+### Po przetworzeniu (130 Hz, okna 8 s, nakładanie 20%)
+
+- 13 przypadków, **941 okien** (62–74 na przypadek). Najwięcej wycięto w 0115 (438 s
+  z 480) i 0312 (455 s).
+- Wyrównanie (szczyt PPG – najbliższy R w gotowych oknach): mediana 0 ms, 10–90
+  percentyl -31…+23 ms, **99%** w ±50 ms. To najlepiej ze wszystkich zbiorów z
+  wyrównaniem każdego uderzenia osobno.
+- EKG 300 → 130 Hz przez `resample_poly` (z filtrem antyaliasingowym). PPG przed
+  splajnem przechodzi przez filtr dolnoprzepustowy (0.45 × 130 Hz), bo jest zmniejszane
+  z 300 Hz.
+- ID w treningu: `capnobase/0009` itd.
+
+### Uwagi do eksperymentów
+
+- Domena: pacjenci w znieczuleniu, nieruchomi, w większości **dzieci**: wysokie tętno,
+  inna morfologia EKG (np. dominacja prawej komory u małych dzieci). PPG jest z palca,
+  nie z nadgarstka.
+- Żeby mieć wszystkie 42 przypadki, wystarczy pobrać brakujące `*_signal.csv` (i
+  `*_param.csv`). Obsługa `.mat` wymagałaby nowej zależności `h5py`.
+
 ## Porównanie synchronizacji: artykuł, WESAD w literaturze, Who is Alyx?
 
 **Artykuł (Yalcin i Latoschik, Front. Physiol. 2026, sekcja 5.3):** jedno zdanie:
@@ -253,9 +335,9 @@ zawsze w tę samą stronę**, czyli ok. 0.1–0.17% różnicy tempa zegarów. To
 szybciej niż w WESAD i w ciągu 45 min przesuwa się o kilka sekund. Dlatego adapter Alyx
 wyrównuje każde uderzenie osobno.
 
-| | BIDMC | WESAD | Who is Alyx? |
-| --- | --- | --- | --- |
-| Urządzenia | jeden monitor | pas RespiBAN + opaska E4 | pas Polar H10 + opaska E4 |
-| Zegar | wspólny | osobne; ręczne przesunięcie na start (stuknięcie) | osobne; brak procedury, start „jednocześnie” |
-| Opóźnienie PPG po R | stałe 0.54–0.80 s | dryf ok. 20–30 ms/min, zmienia kierunek | dryf ok. 60–100 ms/min, jeden kierunek |
-| Wyrównanie w adapterze | jedno przesunięcie na nagranie | śledzenie co 15 s, potem każde uderzenie osobno (jak Alyx) + filtr jakości | każde uderzenie osobno (-0.05…0.5 s) |
+| | BIDMC | CapnoBase | WESAD | Who is Alyx? |
+| --- | --- | --- | --- | --- |
+| Urządzenia | jeden monitor | jeden monitor | pas RespiBAN + opaska E4 | pas Polar H10 + opaska E4 |
+| Zegar | wspólny | wspólny | osobne; ręczne przesunięcie na start (stuknięcie) | osobne; brak procedury, start „jednocześnie” |
+| Opóźnienie PPG po R | stałe 0.54–0.80 s | fizjologiczne 0.25–0.55 s, prawie stałe | dryf ok. 20–30 ms/min, zmienia kierunek | dryf ok. 60–100 ms/min, jeden kierunek |
+| Wyrównanie w adapterze | jedno przesunięcie na nagranie | jak WESAD (wspólny `beat_alignment`) | śledzenie co 15 s, potem każde uderzenie osobno (jak Alyx) + filtr jakości | każde uderzenie osobno (-0.05…0.5 s) |

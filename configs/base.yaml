@@ -56,6 +56,7 @@ datasets:                          # Zbiory z code/data/sources i ich role (code
                                    #   train = cały zbiór dodany do treningu GAN; opcjonalnie dir: <ścieżka>
   # bidmc: {use: [ssl, train]}     #   BIDMC (MIMIC II, OIOM): dodatkowe dane jak w publikacji; opis w zbiory_danych.md
   # wesad: {use: [ssl, train]}     #   WESAD (pas piersiowy + E4): dodatkowe dane jak w publikacji; opis w zbiory_danych.md
+  # capnobase: {use: [ssl, train]} #   CapnoBase (znieczulenie, głównie dzieci): dodatkowe dane jak w publikacji; opis w zbiory_danych.md
 rebuild_data_cache: false          # true = zignoruj cache/windows i przelicz preprocessing
 window_seconds: 8.0                # 1040 próbek przy 130 Hz, podzielne przez 16
 overlap: 0.2                       # Nakładanie się kolejnych okien (20%)

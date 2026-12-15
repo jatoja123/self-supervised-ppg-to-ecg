@@ -141,6 +141,8 @@ BIDMC is available as `bidmc` (read from `data/BIDMC`); its characteristics,
 including the ~0.66 s PPG delay the adapter removes, are in `zbiory_danych.md`.
 WESAD is available as `wesad` (reads `data/WESAD/SX/SX.pkl` with an unpickler that
 admits only numpy arrays); its PPG delay drifts, so the adapter tracks it locally.
+CapnoBase is available as `capnobase` (reads the `*_signal.csv` files). WESAD and CapnoBase
+share the beat-level alignment in `code/data/sources/beat_alignment.py`.
 With one `split` dataset its subject IDs stay unchanged (`held_out_subject: 44`);
 other datasets, or several `split` datasets, use `<dataset>/<id>`.
 On the command line: `--set "datasets={alyx: {use: [split]}, my_data: {use: [ssl, train]}}"`.

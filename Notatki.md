@@ -20,6 +20,7 @@ https://docs.google.com/document/d/1fiiL4DOnCN8WLSbW0wa_914JwptnmbwTQueajf95_vI/
 - nowy potok danych możliwy do zaadoptowania do różnych zbiorów
 - dodany zbiór BIDMC (adapter `bidmc`): wspólny zegar EKG/PPG, ale stałe opóźnienie PPG ~0.66 s (dłuższe niż RR!) - korygowane korelacją wzajemną; opis w zbiory_danych.md
 - dodany zbiór WESAD (adapter `wesad`): opóźnienie PPG dryfuje do ~30 ms/min, więc jest śledzone lokalnie, a potem każde uderzenie wyrównane osobno jak w Alyx; tylko okna PPG z wyraźnym tętnem (~50% nagrania); opis w zbiory_danych.md
+- dodany zbiór CapnoBase (adapter `capnobase`): jeden monitor, opóźnienie fizjologiczne 0.25–0.55 s; to samo wyrównanie co WESAD (wspólny beat_alignment.py); lokalnie 13 z 42 przypadków w CSV
 
 ### Nowy potok danych
 - Dane z zbioru np. Dane Alyx -> adapter synchronizuje, przenosi na wspólną częstotliwość, wycina dziury -> cache: cachowanie wg ustawień

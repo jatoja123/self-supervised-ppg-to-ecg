@@ -10,7 +10,7 @@ import numpy as np
 from scipy import signal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code"))
-from data.sources import SOURCES, wesad
+from data.sources import SOURCES, beat_alignment, wesad
 
 ECG_FS, PPG_FS = 700, 64
 
@@ -52,14 +52,16 @@ class WesadSourceTests(unittest.TestCase):
         cls.ecg, cls.bvp, cls.beats = synthetic_subject()
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            cls.chunks = list(wesad.subject_chunks(cls.ecg, cls.bvp, "S2", 130))
+            cls.chunks = list(beat_alignment.aligned_chunks(cls.ecg, cls.bvp, "S2", "S2", 130,
+                                                            ECG_FS, PPG_FS))
 
     def test_registered(self):
         self.assertIs(SOURCES["wesad"], wesad.SOURCE)
 
     def test_tracks_drifting_delay(self):
-        r = wesad.r_peak_times(self.ecg)
-        centers, delays = wesad.track_delay(r, wesad._bandpass_ppg(self.bvp, PPG_FS))
+        r = beat_alignment.r_peak_times(self.ecg, ECG_FS)
+        centers, delays = beat_alignment.track_delay(
+            r, beat_alignment.bandpass_ppg(self.bvp, PPG_FS), PPG_FS)
         known = np.isfinite(delays)
         self.assertGreater(known.mean(), 0.6)
         expected = 0.9 - 0.025 * centers[known] / 60
